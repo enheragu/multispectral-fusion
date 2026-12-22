@@ -1,5 +1,5 @@
 {
-  "name": "MultiespectralFusion",
+  "name": "Multispectral Fusion",
   "short_name": "MSFusion",
   "description": "Interactive demo of multispectral image fusion combining visible (RGB) and thermal (LWIR) spectra.",
   "start_url": "/multiespectral-fusion/",

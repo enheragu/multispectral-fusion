@@ -13,7 +13,7 @@
     menuSections: [
       {
         items: [
-          { href: toolsBase + '/', label: { en: 'Multiespectral Fusion', es: 'Multiespectral Fusion' } }
+          { href: toolsBase + '/', label: { en: 'Multispectral Fusion', es: 'Multispectral Fusion' } }
         ]
       },
       {

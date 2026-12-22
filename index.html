@@ -1,10 +1,10 @@
 ---
 layout: tool_document
 redirect_path: /multiespectral-fusion
-meta_title: MultiespectralFusion - Multispectral Image Fusion
+meta_title: Multispectral Fusion - Multispectral Image Fusion
 meta_description: Interactive demo of static early fusion methods combining visible (RGB) and thermal (LWIR) images, with step-by-step pipeline visualization.
-og_title: MultiespectralFusion - Visible + LWIR Fusion
-og_image_alt: MultiespectralFusion — visible (RGB) + LWIR thermal fusion preview
+og_title: Multispectral Fusion - Visible + LWIR Fusion
+og_image_alt: Multispectral Fusion — visible (RGB) + LWIR thermal fusion preview
 icon_href: /multiespectral-fusion/assets/favicon.svg
 lang_mode: path
 with_manifest: true
@@ -12,13 +12,13 @@ webapp_application_category: PhotoApplication
 with_publication_ui: true
 with_chart_legend: true
 with_pyodide_runtime: true
-header_title: MultiespectralFusion
+header_title: Multispectral Fusion
 header_subtitle: Visible + LWIR multispectral image fusion
 header_subtitle_id: subtitle
 intro_title: What is Multispectral Fusion?
-intro_text: Multispectral fusion combines images from different spectral ranges into a single representation. This tool demonstrates static early fusion between visible (RGB) and long-wave infrared (LWIR) thermal images. Early fusion operates at pixel level, merging the raw channel data before any feature extraction. Different methods exploit different properties of each spectrum, producing outputs with unique characteristics useful for detection, segmentation, and other vision tasks.
-footer_credits_html: |
-  <p id="footer-author">Author: <a href="https://enheragu.github.io/" target="_blank" rel="noopener noreferrer">Enrique Heredia-Aguado</a></p>
+intro_text: Multispectral fusion combines images from different spectral ranges into a single representation. This tool demonstrates static early fusion between visible (RGB) and long-wave infrared (LWIR) thermal images. Early fusion merges the raw channel data pixel to pixel, before any feature extraction. Each method makes use of different properties of each spectrum. The resulting outputs have their own characteristics, which can be useful for detection, segmentation, and other computer vision tasks. Load a pair of images (or choose a preloaded example) and follow, step by step, the operations each method uses to transform and combine the two spectra.
+footer_credits:
+  - role: author
 custom_css:
   - css/style.css
 custom_js:
@@ -86,6 +86,7 @@ custom_js:
             <button id="btn-download-active" class="btn-secondary" type="button" disabled>Download output</button>
           </div>
           <p class="hint status-inline" id="status">Load a visible and a thermal image, then run fusion.</p>
+          <p class="hint example-credit" id="example-credit" hidden></p>
         </div>
 
         <!-- ── Fusion diagram wrapper: source inputs + pipeline ── -->
@@ -197,10 +198,10 @@ custom_js:
           Static early fusion merges raw pixel data before any processing. The visible and thermal images are combined at the channel level using fixed mathematical operations.
         </p>
         <p class="hint strategy-hint hidden" id="strategy-hint-repr">
-          Early reprojection fusion applies a frequency or statistical decomposition to each channel before fusion. The transformed coefficients from RGB and thermal are combined per-band, then the result is projected back to a 3-channel image space.
+          Early reprojection fusion applies a frequency or statistical decomposition to each channel before fusion. The transformed coefficients from RGB and thermal are combined band by band, and the result is then projected back to a three-channel image space.
         </p>
         <p class="hint strategy-hint hidden" id="strategy-hint-alpha">
-          Early adaptive &#x03B1;-fusion computes a per-pixel blending weight &#x03B1; from a local saliency measure (gradient, variance, or patch contrast). Each output channel is formed as &#x03B1;&#xB7;RGB + (1&#x2212;&#x03B1;)&#xB7;T, letting the most informative source dominate at each location.
+          Early adaptive &#x03B1;-fusion computes a per-pixel blending weight &#x03B1; from a local saliency measure (gradient, variance, or patch contrast). Each output channel is formed as &#x03B1;&#xB7;RGB + (1&#x2212;&#x03B1;)&#xB7;T. This way, the most informative source can dominate at each location.
         </p>
 
         <div class="method-shell shared-tabbed-stack shared-tabbed-shell shared-tabbed-shell-strip">

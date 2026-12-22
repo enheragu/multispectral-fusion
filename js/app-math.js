@@ -1,4 +1,4 @@
-// js/app-math.js — Pure image-processing and math utilities for MultiespectralFusion.
+// js/app-math.js — Pure image-processing and math utilities for Multispectral Fusion.
 // No DOM access, no state. All exports assigned to window.FusionMath.
 (function () {
   'use strict';

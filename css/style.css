@@ -1,11 +1,11 @@
 /* ============================================================
-   MultiespectralFusion – tool-specific styles
+   Multispectral Fusion – tool-specific styles
    Extends tool-pages-theme; does not duplicate shared classes.
    ============================================================ */
 
 /* ── Channel colour tokens ──────────────────────────────────── */
 :root {
-  --clr-ch-r:    #E3474A;
+  --clr-ch-r:    #cd5500;   /* R channel: extended-palette orange, kept apart from the thermal red */
   --clr-ch-g:    var(--pal-green);
   --clr-ch-b:    var(--pal-blue);
   --clr-ch-t:    var(--clr-thermal);   /* thermal / LWIR */
@@ -19,9 +19,9 @@
   --clr-ch-f1:   #FF9F1C;   /* FA factor 1 */
   --clr-ch-f2:   #7BC67E;   /* FA factor 2 */
   --clr-ch-f3:   #74B3CE;   /* FA factor 3 */
-  --clr-ch-alpha: #B07CE8;  /* α / weight map (adaptive fusion) — violet, kept clearly distinct from thermal orange */
+  --clr-ch-alpha: #B07CE8;  /* α / weight map (adaptive fusion) — violet, kept clearly distinct from the thermal red */
   --clr-visible: var(--pal-blue);
-  --clr-thermal: #FF8C00;
+  --clr-thermal: var(--pal-red);   /* thermal = palette red, as in the papers (visible = palette blue) */
 }
 
 /* ── Fusion diagram wrapper: 4-col grid anchors all SVG overlays ── */
@@ -278,6 +278,13 @@
 }
 
 /* .hint comes from the theme (app-shell.css: --txt-xs, muted) — no override. */
+
+/* Citation and license of the active example pair: its own line under the controls. */
+.example-credit {
+  flex-basis: 100%;
+  margin: 0;
+}
+.example-credit[hidden] { display: none; }
 
 /* Status message state variants */
 #status.status--error   { color: var(--clr-status-error); }

@@ -1,4 +1,4 @@
-// js/app.js — Main UI, state, pipeline, and init for MultiespectralFusion.
+// js/app.js — Main UI, state, pipeline, and init for Multispectral Fusion.
 // Depends on: app-math.js (window.FusionMath), app-compute.js (window.FusionCompute).
 (() => {
   'use strict';
@@ -9,9 +9,26 @@
 
   // Preloaded example pairs (paths relative to the tool root)
   const EXAMPLES = [
-    { label: 'KAIST Day', rgb: 'media/KAIST_day_visible_image.png', lwir: 'media/KAIST_day_lwir_image.png' },
-    { label: 'LLVIP', rgb: 'media/LLVIP_visible_image.png', lwir: 'media/LLVIP_lwir_image.png' },
+    { label: 'KAIST Day', rgb: 'media/KAIST_day_visible_image.png', lwir: 'media/KAIST_day_lwir_image.png', credit: 'kaist' },
+    { label: 'LLVIP', rgb: 'media/LLVIP_visible_image.png', lwir: 'media/LLVIP_lwir_image.png', credit: 'llvip' },
   ];
+
+  // Source of each example pair, shown under the selector (same citations as the
+  // Model & Data Inspector of mlv-tools). The LLVIP pair is image 210263 of its
+  // test set; its terms of use allow non-commercial use with a reference to the paper.
+  const EXAMPLE_CREDITS = {
+    kaist: {
+      name: 'KAIST',
+      citation: 'Hwang, S., Park, J., Kim, N., Choi, Y. &amp; Kweon, I. S. (2015). Multispectral Pedestrian Detection: Benchmark Dataset and Baselines. <em>Proceedings of CVPR 2015</em>.',
+      license: { name: 'CC BY-NC-SA 4.0', url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' },
+    },
+    llvip: {
+      name: 'LLVIP',
+      citation: 'Jia, X., Zhu, C., Li, M., Tang, W. &amp; Zhou, W. (2021). LLVIP: A visible-infrared paired dataset for low-light vision. <em>Proceedings of the IEEE/CVF International Conference on Computer Vision Workshops</em>, 3489–3497.',
+      termsOfUse: 'https://github.com/bupt-ai-cz/LLVIP/blob/main/Term%20of%20Use%20and%20License.md',
+      website: 'https://bupt-ai-cz.github.io/LLVIP/',
+    },
+  };
 
   const METHODS_STATIC = ['rgbt', 'hsvt', 'vths', 'vt'];
   const METHODS_REPR   = ['wavelet', 'waveletmax', 'curvelet', 'curveletmax', 'pca', 'fa'];
@@ -118,7 +135,6 @@
     histModalTitle:    document.getElementById('hist-modal-title'),
     btnCloseHistModal: document.getElementById('btn-close-hist-modal'),
 
-    footerAuthor:     document.getElementById('footer-author'),
   };
 
   /* ════════════════════════════════════════════════════════════════
@@ -151,6 +167,12 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || name;
   }
 
+  function histChannelLabels(type) {
+    return type === 'rgb'
+      ? [i18nApi.t('histChannelR'), i18nApi.t('histChannelG'), i18nApi.t('histChannelB')]
+      : [i18nApi.t('histChannelT')];
+  }
+
   function createHistogramChart(canvas, type, { minimized = true, log = false } = {}) {
     const yType = log ? 'logarithmic' : 'linear';
     const yMin  = log ? 1 : 0;
@@ -167,14 +189,15 @@
     const FILL_BASE = 0.12;
     const baseDs = { parsing: false, fill: true, pointRadius: 0, tension: 0.1, borderWidth: 1.5 };
 
+    const chLabels = histChannelLabels(type);
     const datasets = type === 'rgb'
       ? [
-          { ...baseDs, label: 'R Channel', data: empty(), borderColor: clrR, backgroundColor: L.withAlpha(clrR, FILL_BASE) },
-          { ...baseDs, label: 'G Channel', data: empty(), borderColor: clrG, backgroundColor: L.withAlpha(clrG, FILL_BASE) },
-          { ...baseDs, label: 'B Channel', data: empty(), borderColor: clrB, backgroundColor: L.withAlpha(clrB, FILL_BASE) },
+          { ...baseDs, label: chLabels[0], data: empty(), borderColor: clrR, backgroundColor: L.withAlpha(clrR, FILL_BASE) },
+          { ...baseDs, label: chLabels[1], data: empty(), borderColor: clrG, backgroundColor: L.withAlpha(clrG, FILL_BASE) },
+          { ...baseDs, label: chLabels[2], data: empty(), borderColor: clrB, backgroundColor: L.withAlpha(clrB, FILL_BASE) },
         ]
       : [
-          { ...baseDs, label: 'Thermal Channel', data: empty(), borderColor: clrT, backgroundColor: L.withAlpha(clrT, 0.22) },
+          { ...baseDs, label: chLabels[0], data: empty(), borderColor: clrT, backgroundColor: L.withAlpha(clrT, 0.22) },
         ];
 
     // Start from the shared legend (theme-aware labels) but REPLACE its hover
@@ -223,7 +246,7 @@
             mode: 'index',
             intersect: false,
             callbacks: {
-              title: (items) => items[0] ? `Intensity: ${items[0].parsed.x}` : '',
+              title: (items) => items[0] ? `${i18nApi.t('histIntensity')}: ${items[0].parsed.x}` : '',
               label: (item) => `${item.dataset.label}: ${item.parsed.y.toLocaleString()}`,
             },
           }),
@@ -231,8 +254,8 @@
         scales: minimized
           ? { x: { display: false, min: 0, max: 255 }, y: { display: false, type: yType, min: yMin } }
           : {
-              x: L.buildLinearScale('Intensity', 0, 255, { ticks: { maxTicksLimit: 9, color: theme.text } }),
-              y: Object.assign(L.buildLinearScale('Count', yMin, undefined, { ticks: { maxTicksLimit: 5, color: theme.text } }), { type: yType }),
+              x: L.buildLinearScale(i18nApi.t('histIntensity'), 0, 255, { ticks: { maxTicksLimit: 9, color: theme.text } }),
+              y: Object.assign(L.buildLinearScale(i18nApi.t('histCount'), yMin, undefined, { ticks: { maxTicksLimit: 5, color: theme.text } }), { type: yType }),
             },
       }),
     });
@@ -407,7 +430,7 @@
     state.histModalType = type;
 
     if (dom.histModalTitle) {
-      dom.histModalTitle.textContent = type === 'rgb' ? 'RGB Histogram' : 'LWIR Histogram';
+      dom.histModalTitle.textContent = i18nApi.t(type === 'rgb' ? 'histRgbTitle' : 'histLwirTitle');
     }
     dom.histModalOverlay.classList.remove('hidden');
     dom.histModalOverlay.setAttribute('aria-hidden', 'false');
@@ -552,6 +575,24 @@
   function syncExampleSelect() {
     if (!dom.selectExample) return;
     dom.selectExample.value = state.activeExample === null ? 'custom' : String(state.activeExample);
+    updateExampleCredit();
+  }
+
+  /** Citation and license of the active example pair; hidden for custom images. */
+  function updateExampleCredit() {
+    const el = document.getElementById('example-credit');
+    if (!el) return;
+    const ex = state.activeExample === null ? null : EXAMPLES[state.activeExample];
+    const c = ex ? EXAMPLE_CREDITS[ex.credit] : null;
+    if (!c) { el.hidden = true; el.innerHTML = ''; return; }
+    const t = (key, fallback) => (_i18nCopy && _i18nCopy[key]) || fallback;
+    const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+    let html = `<strong>${t('exampleCreditLabel', 'Example images')} (${c.name}):</strong> ${c.citation}`;
+    if (c.license) html += ` ${t('exampleLicenseLabel', 'License')}: ${link(c.license.url, c.license.name)}.`;
+    if (c.termsOfUse) html += ` ${t('exampleTermsLabel', 'Terms of use')}: ${link(c.termsOfUse, t('exampleTermsText', 'non-commercial use, dataset-specific terms'))}.`;
+    if (c.website) html += ` ${link(c.website, t('exampleWebsiteLink', 'Dataset website'))}.`;
+    el.innerHTML = html;
+    el.hidden = false;
   }
 
   function loadExample(idx) {
@@ -671,7 +712,7 @@
         }
 
         const canvasId = `ps-${method}-${card.id}`;
-        const cardEl = makePipeCard(card.cardClass, card.desc, canvasId,
+        const cardEl = makePipeCard(card.cardClass, card, canvasId,
           card.isOutput ? 'pipe-card-canvas--xl' : 'pipe-card-canvas--sm',
           card.isOutput, method, card.imageData);
         stageEl.appendChild(cardEl);
@@ -1924,22 +1965,50 @@
     return el;
   }
 
+  // stageLabel is a nested dict, so read it from the copy (t() only returns strings).
+  function stageLabelFor(labelKey) {
+    const copy = _i18nCopy || i18nApi.getCopy(i18nApi.getLang());
+    return copy?.stageLabel?.[labelKey];
+  }
+
   function makePipeOpNode(id, labelKey) {
     const el = document.createElement('div');
     el.id = id;
     el.className = 'pipe-op-node';
     el.dataset.i18nStage = labelKey;
-    el.textContent = i18nApi.t('stageLabel')?.[labelKey] || labelKey;
+    el.textContent = stageLabelFor(labelKey) || labelKey;
     return el;
   }
 
-  function makePipeCard(cardClass, label, canvasId, sizeClass, isOutput, method, imageData) {
+  // Card label: `descKey` (+ `descVars`) points to cardLabel in the dictionary; `desc` is
+  // language-neutral notation (R×T, DWT(R)…); a plain output card uses stageLabel.output.
+  function setPipeCardLabel(lbl, spec) {
+    if (spec.descKey) {
+      lbl.dataset.i18nCard = spec.descKey;
+      if (spec.descVars) lbl.dataset.i18nCardVars = JSON.stringify(spec.descVars);
+      lbl.textContent = cardLabelFor(spec.descKey, spec.descVars);
+    } else if (spec.isOutput) {
+      lbl.dataset.i18nStage = 'output';
+      lbl.textContent = stageLabelFor('output') || '';
+    } else {
+      lbl.textContent = spec.desc || '';
+    }
+  }
+
+  function cardLabelFor(key, vars) {
+    const copy = _i18nCopy || i18nApi.getCopy(i18nApi.getLang());
+    let text = copy?.cardLabel?.[key] || key;
+    Object.keys(vars || {}).forEach((token) => { text = text.replaceAll(`{${token}}`, vars[token]); });
+    return text;
+  }
+
+  function makePipeCard(cardClass, labelSpec, canvasId, sizeClass, isOutput, method, imageData) {
     const wrapper = document.createElement('div');
     wrapper.className = `pipe-card ${cardClass}`;
 
     const lbl = document.createElement('div');
     lbl.className = 'pipe-card-label';
-    lbl.textContent = label;
+    setPipeCardLabel(lbl, labelSpec);
     wrapper.appendChild(lbl);
 
     const wrap = document.createElement('div');
@@ -1961,7 +2030,7 @@
     const expBtn = document.createElement('button');
     expBtn.className = 'pipe-card-expand btn-chart-expand btn-preview-icon shared-icon-btn shared-icon-btn-sm shared-icon-btn-accent';
     expBtn.type = 'button';
-    expBtn.setAttribute('aria-label', i18nApi.t('expand') || 'Expand');
+    expBtn.setAttribute('aria-label', i18nApi.t('expand'));
     expBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = document.getElementById(canvasId);
@@ -1988,8 +2057,8 @@
       const dl = document.createElement('button');
       dl.className = 'pipe-card-download-vis shared-icon-btn shared-icon-btn-sm';
       dl.type = 'button';
-      dl.setAttribute('aria-label', i18nApi.t('download') || 'Download');
-      dl.title = i18nApi.t('download') || 'Download';
+      dl.setAttribute('aria-label', i18nApi.t('download'));
+      dl.title = i18nApi.t('download');
       dl.innerHTML = '<span class="icon-close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg></span>';
       dl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -2109,7 +2178,7 @@
           let msg = doneMsg;
           if (state.workCapped) {
             const full = `${fullW}×${fullH}`;
-            const capMsg = i18nApi.t('statusCapped', { full }) || `capped from ${full}`;
+            const capMsg = i18nApi.t('statusCapped', { full });
             msg = `${doneMsg} · ${capMsg}`;
           }
           setStatus(msg, 'success');
@@ -2120,7 +2189,7 @@
         requestFaithfulOutput(state.activeMethod);
       } catch (err) {
         console.error('[fusion] Error computing pipeline:', err);
-        setStatus('Error computing fusion. See console for details.', 'error');
+        setStatus(i18nApi.t('statusFusionError'), 'error');
       } finally {
         state.generating = false;
         dom.btnGenerate.disabled = false;
@@ -2342,11 +2411,11 @@
     const card = document.getElementById(`ps-${method}-out`)?.closest('.pipe-card');
     if (card) {
       card.classList.add('pipe-card--py-fallback');
-      card.setAttribute('title', i18nApi.t('pyFellBack') || '');
+      card.setAttribute('title', i18nApi.t('pyFellBack'));
     }
     if (state.activeMethod === method) {
       console.warn('[fusion] showing JS approximation for', method, reason || '');
-      setStatus(i18nApi.t('pyFellBack') || 'Showing JS approximation (Python engine failed); result may differ from the reference.', 'warn');
+      setStatus(i18nApi.t('pyFellBack'), 'warn');
     }
   }
 
@@ -2372,7 +2441,7 @@
 
     const { rgbData, lwirData, w, h } = state.fusionInput;
     const warming = !window.FusionPy.isReady();
-    if (warming) setStatus(i18nApi.t('statusPyWarming') || 'Loading Python engine…');
+    if (warming) setStatus(i18nApi.t('statusPyWarming'));
 
     window.FusionPy.computeOutput(method, rgbData, lwirData, w, h)
       .then((imageData) => {
@@ -2548,6 +2617,7 @@
       if (el && t[key]) el.textContent = t[key];
     };
 
+    if (t.pageTitle) document.title = t.pageTitle;
     set('subtitle',          'subtitle');
     set('intro-title',       'introTitle');
     set('intro-text',        'introText');
@@ -2576,9 +2646,6 @@
     set('lbl-equalize-rgb',        'equalize');
     set('lbl-equalize-lwir',       'equalize');
     set('lbl-hist-log',            'logScale');
-    // footer-author carries an <a> link, so set it as HTML (set() uses textContent).
-    const _faEl = document.getElementById('footer-author');
-    if (_faEl && t.footerAuthor) _faEl.innerHTML = t.footerAuthor;
 
     ALL_METHODS.forEach((m) => {
       const btn = document.getElementById(`btn-method-${m}`);
@@ -2592,9 +2659,47 @@
       const key = el.dataset.i18nStage;
       if (t.stageLabel?.[key]) el.textContent = t.stageLabel[key];
     });
+    document.querySelectorAll('[data-i18n-card]').forEach((el) => {
+      const vars = el.dataset.i18nCardVars ? JSON.parse(el.dataset.i18nCardVars) : null;
+      el.textContent = cardLabelFor(el.dataset.i18nCard, vars);
+    });
+    const kaistOpt = document.querySelector('#select-example option[value="0"]');
+    if (kaistOpt && t.exampleKaistDay) kaistOpt.textContent = t.exampleKaistDay;
+    updateExampleCredit();
+    // The enlarged histogram (if open) keeps its labels until re-created: update them.
+    const histModal = state.histCharts.modal;
+    if (histModal) {
+      const labels = histModal.data.datasets.length === 1 ? histChannelLabels('lwir') : histChannelLabels('rgb');
+      histModal.data.datasets.forEach((ds, i) => { ds.label = labels[i]; });
+      if (histModal.options.scales?.x?.title) histModal.options.scales.x.title.text = i18nApi.t('histIntensity');
+      if (histModal.options.scales?.y?.title) histModal.options.scales.y.title.text = i18nApi.t('histCount');
+      histModal.update('none');
+    }
 
     const customOpt = document.querySelector('#select-example option[value="custom"]');
     if (customOpt && t.custom) customOpt.textContent = t.custom;
+
+    set('hist-rgb-title',      'histRgbTitle');
+    set('hist-lwir-title',     'histLwirTitle');
+    set('btn-expand-hist-rgb', 'expand');
+    set('btn-expand-hist-lwir','expand');
+    const setLabels = (el, ariaLabel, title) => {
+      if (!el) return;
+      if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
+      if (title) el.setAttribute('title', title);
+    };
+    // Image-card actions come from the theme widget with English defaults.
+    document.querySelectorAll('.preview-actions .btn-preview-expand').forEach((btn) => setLabels(btn, t.expandImage, t.expand));
+    document.querySelectorAll('.preview-actions [data-clear-slot]').forEach((btn) => setLabels(btn, t.clearImage, t.clear));
+    document.querySelectorAll('.pipe-card-download-vis, #btn-download-image-modal').forEach((btn) => setLabels(btn, t.download, t.download));
+    setLabels(document.getElementById('strategy-tabs'), t.ariaFusionStrategy);
+    ['method-tabs', 'method-tabs-repr', 'method-tabs-alpha'].forEach((id) => setLabels(document.getElementById(id), t.ariaFusionMethod));
+    // Bottom mirror tabs are clones of the top ones: copy the translated labels.
+    document.querySelectorAll('.bottom-mirror .shared-tab').forEach((b) => {
+      const top = b.id && document.getElementById(b.id.replace(/-bottom$/, ''));
+      const label = b.querySelector('.mirror-label');
+      if (top && label) label.innerHTML = top.innerHTML;
+    });
 
     set('image-modal-title', 'preview');
     if (t.close) {
@@ -2671,6 +2776,7 @@
       if (val === 'custom') {
         applyMode(true);
         state.activeExample = null;
+        updateExampleCredit();
         if (state.customRgbBitmap) {
           cardRgb.setImage(state.customRgbBitmap, state.customRgbLabel);
           state.rawRgb = state.customRgbBitmap;
@@ -2766,6 +2872,8 @@
     window.SharedToolPageShell.initToolPage({
       i18nApi,
       onApplyLanguage: (_copy, lang) => {
+        // Keep the i18n API in sync so elements built later (pipeline cards) use this language.
+        if (typeof i18nApi.setLang === 'function') i18nApi.setLang(lang);
         applyTranslations(lang);
       },
       relatedWork: {

@@ -1,4 +1,4 @@
-// js/app-compute.js — Fusion compute functions for MultiespectralFusion.
+// js/app-compute.js — Fusion compute functions for Multispectral Fusion.
 // Depends on window.FusionMath (app-math.js must load first).
 // All exports assigned to window.FusionCompute.
 (function () {
@@ -73,7 +73,7 @@
           key:    'merge',
           opNode: { id: 'op-merge', labelKey: 'mergeRgb' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -147,9 +147,9 @@
           key:    'hsv-split',
           opNode: { id: 'op-split', labelKey: 'splitHsv' },
           cards: [
-            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', desc: 'H (Hue)' },
-            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', desc: 'S (Sat.)' },
-            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', desc: 'V (Value)' },
+            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', descKey: 'hue' },
+            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', descKey: 'sat' },
+            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', descKey: 'value' },
             { id: 't', imageData: imgT, cardClass: 'pipe-card--t', desc: 'T', separateBefore: true },
           ],
         },
@@ -157,14 +157,14 @@
           key:    'blend',
           opNode: null,
           cards: [
-            { id: 'vt', imageData: imgVT, cardClass: 'pipe-card--v', desc: 'avg(V,T)' },
+            { id: 'vt', imageData: imgVT, cardClass: 'pipe-card--v', descKey: 'avgVT' },
           ],
         },
         {
           key:    'hsv-merge',
           opNode: { id: 'op-merge', labelKey: 'hsvBack' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -233,9 +233,9 @@
           key:    'vths-split',
           opNode: { id: 'op-split', labelKey: 'splitHsv' },
           cards: [
-            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', desc: 'H (Hue)' },
-            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', desc: 'S (Sat.)' },
-            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', desc: 'V (Value)' },
+            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', descKey: 'hue' },
+            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', descKey: 'sat' },
+            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', descKey: 'value' },
             { id: 't', imageData: imgT, cardClass: 'pipe-card--t', desc: 'T', separateBefore: true },
           ],
         },
@@ -243,14 +243,14 @@
           key:    'vths-pack',
           opNode: null,
           cards: [
-            { id: 'hs', imageData: imgHS, cardClass: 'pipe-card--hs', desc: 'HS (packed)' },
+            { id: 'hs', imageData: imgHS, cardClass: 'pipe-card--hs', descKey: 'hsPacked' },
           ],
         },
         {
           key:    'vths-merge',
           opNode: { id: 'op-merge', labelKey: 'mergeOut' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output (R=HS, G=T, B=V)', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', descKey: 'outVths', isOutput: true },
           ],
         },
       ],
@@ -316,9 +316,9 @@
           key:    'vt-split',
           opNode: { id: 'op-split', labelKey: 'splitHsv' },
           cards: [
-            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', desc: 'H (Hue)' },
-            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', desc: 'S (Sat.)' },
-            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', desc: 'V (Value)' },
+            { id: 'h', imageData: imgH, cardClass: 'pipe-card--h', descKey: 'hue' },
+            { id: 's', imageData: imgS, cardClass: 'pipe-card--s', descKey: 'sat' },
+            { id: 'v', imageData: imgV, cardClass: 'pipe-card--v', descKey: 'value' },
             { id: 't', imageData: imgT, cardClass: 'pipe-card--t', desc: 'T', separateBefore: true },
           ],
         },
@@ -326,14 +326,14 @@
           key:    'vt-blend',
           opNode: null,
           cards: [
-            { id: 'avg', imageData: imgAvg, cardClass: 'pipe-card--v', desc: 'avg(V,T)' },
+            { id: 'avg', imageData: imgAvg, cardClass: 'pipe-card--v', descKey: 'avgVT' },
           ],
         },
         {
           key:    'vt-merge',
           opNode: { id: 'op-merge', labelKey: 'mergeOut' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output (R=avg, G=T, B=V)', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', descKey: 'outVt', isOutput: true },
           ],
         },
       ],
@@ -506,7 +506,7 @@
 
     // waveletmax uses a MIXED rule (cA thermal-weighted blend, detail abs-max);
     // wavelet averages every band. Reflect that honestly in the card label.
-    const fz = mode === 'max' ? 'cA blend·detail maxabs' : 'avg coefs';
+    const fzKey = mode === 'max' ? 'waveletMax' : 'avgCoefs';
     return {
       stages: [
         {
@@ -536,16 +536,16 @@
           key: 'w-fuse',
           opNode: null,
           cards: [
-            { id: 'fus-r', imageData: imgFusR, cardClass: 'pipe-card--r', desc: `${fz} (R,T)` },
-            { id: 'fus-g', imageData: imgFusG, cardClass: 'pipe-card--g', desc: `${fz} (G,T)` },
-            { id: 'fus-b', imageData: imgFusB, cardClass: 'pipe-card--b', desc: `${fz} (B,T)` },
+            { id: 'fus-r', imageData: imgFusR, cardClass: 'pipe-card--r', descKey: fzKey, descVars: { ch: 'R' } },
+            { id: 'fus-g', imageData: imgFusG, cardClass: 'pipe-card--g', descKey: fzKey, descVars: { ch: 'G' } },
+            { id: 'fus-b', imageData: imgFusB, cardClass: 'pipe-card--b', descKey: fzKey, descVars: { ch: 'B' } },
           ],
         },
         {
           key: 'w-out',
           opNode: { id: 'op-idwt', labelKey: 'idwtOp' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -689,7 +689,7 @@
           cvB = _curveletPyramidMosaic(pB, w, h, 'b'), cvT = _curveletPyramidMosaic(pT, w, h, 't');
     const fuR = _curveletPyramidMosaic(fpR, w, h, 'r'), fuG = _curveletPyramidMosaic(fpG, w, h, 'g'), fuB = _curveletPyramidMosaic(fpB, w, h, 'b');
 
-    const fz = mode === 'max' ? 'coarse avg · detail max' : 'avg coefs';
+    const fzKey = mode === 'max' ? 'curveletMax' : 'avgCoefs';
     return {
       stages: [
         {
@@ -716,16 +716,16 @@
           key: 'c-fuse',
           opNode: null,
           cards: [
-            { id: 'fus-r', imageData: fuR, cardClass: 'pipe-card--r', desc: `${fz} (R,T)` },
-            { id: 'fus-g', imageData: fuG, cardClass: 'pipe-card--g', desc: `${fz} (G,T)` },
-            { id: 'fus-b', imageData: fuB, cardClass: 'pipe-card--b', desc: `${fz} (B,T)` },
+            { id: 'fus-r', imageData: fuR, cardClass: 'pipe-card--r', descKey: fzKey, descVars: { ch: 'R' } },
+            { id: 'fus-g', imageData: fuG, cardClass: 'pipe-card--g', descKey: fzKey, descVars: { ch: 'G' } },
+            { id: 'fus-b', imageData: fuB, cardClass: 'pipe-card--b', descKey: fzKey, descVars: { ch: 'B' } },
           ],
         },
         {
           key: 'c-out',
           opNode: { id: 'op-curv-bwd', labelKey: 'icurvOp' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -887,7 +887,7 @@
           opNode: { id: 'op-merge', labelKey: 'mergeOut' },
           cards: [
             { id: 'out', imageData: output, cardClass: 'pipe-card--out',
-              desc: 'Output', isOutput: true },
+              isOutput: true },
           ],
         },
       ],
@@ -1000,14 +1000,14 @@
           key: `${mode}-alpha`,
           opNode: { id: 'op-alpha', labelKey: opLabelKey },
           cards: [
-            { id: 'alpha', imageData: imgAlpha, cardClass: 'pipe-card--alpha', desc: 'α map' },
+            { id: 'alpha', imageData: imgAlpha, cardClass: 'pipe-card--alpha', descKey: 'alphaMap' },
           ],
         },
         {
           key: `${mode}-out`,
           opNode: { id: 'op-blend', labelKey: 'alphaBlend' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -1157,7 +1157,7 @@
           key: 'sobel-out',
           opNode: { id: 'op-merge', labelKey: 'mergeRgb' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -1363,7 +1363,7 @@
           key: 'ssim-out',
           opNode: { id: 'op-merge', labelKey: 'mergeRgb' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -1629,7 +1629,7 @@
           key: 'sp-seg',
           opNode: { id: 'op-slic', labelKey: 'slicOp' },
           cards: [
-            { id: 'seg', imageData: imgSeg, cardClass: 'pipe-card--out', desc: 'Superpixels' },
+            { id: 'seg', imageData: imgSeg, cardClass: 'pipe-card--out', descKey: 'superpixels' },
           ],
         },
         {
@@ -1637,15 +1637,15 @@
           key: 'sp-dev',
           opNode: { id: 'op-regstd', labelKey: 'regionStdOp' },
           cards: [
-            { id: 'dev-vis', imageData: imgDevVis, cardClass: 'pipe-card--v', desc: 'σ visible *' },
-            { id: 'dev-th',  imageData: imgDevTh,  cardClass: 'pipe-card--t', desc: 'σ thermal *', separateBefore: true },
+            { id: 'dev-vis', imageData: imgDevVis, cardClass: 'pipe-card--v', descKey: 'sigmaVisible' },
+            { id: 'dev-th',  imageData: imgDevTh,  cardClass: 'pipe-card--t', descKey: 'sigmaThermal', separateBefore: true },
           ],
         },
         {
           key: 'sp-weight',
           opNode: { id: 'op-weight', labelKey: 'spWeightOp' },
           cards: [
-            { id: 'weight', imageData: imgWeight, cardClass: 'pipe-card--alpha', desc: 'weight map' },
+            { id: 'weight', imageData: imgWeight, cardClass: 'pipe-card--alpha', descKey: 'weightMap' },
           ],
         },
         {
@@ -1664,7 +1664,7 @@
           key: 'sp-out',
           opNode: { id: 'op-merge', labelKey: 'mergeRgb' },
           cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', desc: 'Output', isOutput: true },
+            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
           ],
         },
       ],
@@ -1872,7 +1872,7 @@
               id, imageData: facImgs[k], cardClass: facCls[k], desc: `F${k + 1}`,
             })),
             { id: 'resid', imageData: residImg, cardClass: 'pipe-card--alpha',
-              desc: 'ε (residual)', separateBefore: true },
+              descKey: 'residual', separateBefore: true },
           ],
         },
         {
@@ -1880,7 +1880,7 @@
           opNode: { id: 'op-merge', labelKey: 'mergeOut' },
           cards: [
             { id: 'out', imageData: output, cardClass: 'pipe-card--out',
-              desc: 'Output', isOutput: true },
+              isOutput: true },
           ],
         },
       ],

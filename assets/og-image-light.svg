@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Multiespectral Fusion light preview">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Multispectral Fusion light preview">
   <style>
     :root {
       --c-bg-1:    #f4f6f9;
@@ -32,7 +32,7 @@
   <rect width="1200" height="630" fill="url(#bg)"/>
   <rect x="68" y="58" width="1064" height="514" rx="22" fill="var(--c-surface)" stroke="var(--c-border)"/>
 
-  <text x="112" y="152" fill="#58a6ff" font-size="70" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Multiespectral Fusion</text>
+  <text x="112" y="152" fill="#58a6ff" font-size="70" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Multispectral Fusion</text>
   <text x="112" y="210" fill="var(--c-text)" font-size="42" font-family="Segoe UI, Arial, sans-serif">Visible (RGB) + LWIR thermal fusion</text>
 
   <!-- Four channel tiles: asterisk with only one bar lit in its channel colour -->
