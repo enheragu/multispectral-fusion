@@ -2,7 +2,7 @@
 ---
 (function () {
   // tools_base resolves to the dev path (/multiespectral_fusion_web) or the prod
-  // baseurl (/multiespectral-fusion) at build time, so the menu links work in both.
+  // baseurl (/multispectral-fusion) at build time, so the menu links work in both.
   var toolsBase = '{{ site.tools_base | default: site.baseurl }}';
 
   var baseConfig = {

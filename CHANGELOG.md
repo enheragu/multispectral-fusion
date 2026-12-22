@@ -11,6 +11,7 @@ Versioning note: minor releases mark visible feature jumps; patch releases cover
 maintenance updates, including text and style polish that does not change behavior.
 
 ## [Unreleased]
+- Bugfix: the addresses of the site follow the new name of the repository, `multispectral-fusion`; with the old one the published page loaded none of its styles or scripts.
 - Feature: the example images carry the citation of their dataset under the selector, with the KAIST license and the LLVIP terms of use, which ask for that reference.
 - License: the code is released under the MIT License, as the other web tools, except the sample images, which keep the terms of their datasets, and the logos, which belong to their owners.
 - Feature: the About page shows the projects that fund the research behind the tool, with their periods and the funder logos, and every other page names them in one line at the bottom, with a link to the About page.

@@ -1,13 +1,13 @@
 title: Multispectral Fusion
 url: https://enheragu.github.io
-baseurl: /multiespectral-fusion
+baseurl: /multispectral-fusion
 
 plugins:
   - jekyll-remote-theme
 
 remote_theme: enheragu/tool-pages-theme
 
-shared_assets_base: /multiespectral-fusion/assets/shared
+shared_assets_base: /multispectral-fusion/assets/shared
 
 defaults:
   - scope:

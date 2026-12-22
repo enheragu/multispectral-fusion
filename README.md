@@ -14,7 +14,7 @@ It lets you:
 
 Web version:
 
-- https://enheragu.github.io/multiespectral-fusion/
+- https://enheragu.github.io/multispectral-fusion/
 
 Built on the shared [tool-pages-theme](https://github.com/enheragu/tool-pages-theme).
 
