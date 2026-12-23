@@ -11,7 +11,7 @@
     haarDWT2, haarIDWT2,
     gaussianKernel1D, separableConvolve,
     jacobiEigen4,
-    sobelMagnitude, localVariance, buildAlphaMap, alphaBlend, alphaHeatmap,
+    sobelMagnitude, alphaBlend, alphaHeatmap,
   } = window.FusionMath;
 
   /* ════════════════════════════════════════════════════════════════
@@ -78,7 +78,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r', color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g', color: 'var(--clr-ch-g)' },
@@ -92,7 +92,7 @@
         { from: 'rt',   to: 'op-merge', color: 'var(--clr-ch-r)' },
         { from: 'gt',   to: 'op-merge', color: 'var(--clr-ch-g)' },
         { from: 'bt',   to: 'op-merge', color: 'var(--clr-ch-b)' },
-        { from: 'op-merge', to: 'out',  color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out',  color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -169,7 +169,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 't',        color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'h', color: 'var(--clr-ch-h)' },
         { from: 'op-split', to: 's', color: 'var(--clr-ch-s)' },
@@ -179,7 +179,7 @@
         { from: 'h', to: 'op-merge', color: 'var(--clr-ch-h)' },
         { from: 's', to: 'op-merge', color: 'var(--clr-ch-s)' },
         { from: 'vt', to: 'op-merge', color: 'var(--clr-ch-v)' },
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -255,7 +255,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 't',        color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'h', color: 'var(--clr-ch-h)' },
         { from: 'op-split', to: 's', color: 'var(--clr-ch-s)' },
@@ -265,7 +265,7 @@
         { from: 'v',  to: 'op-merge', color: 'var(--clr-ch-v)' },
         { from: 't',  to: 'op-merge', color: 'var(--clr-ch-t)' },
         { from: 'hs', to: 'op-merge', color: 'var(--clr-ch-hs)' },
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -338,7 +338,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 't',        color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'h', color: 'var(--clr-ch-h)' },
         { from: 'op-split', to: 's', color: 'var(--clr-ch-s)' },
@@ -348,7 +348,7 @@
         { from: 'v',  to: 'op-merge', color: 'var(--clr-ch-v)' },
         { from: 'avg', to: 'op-merge', color: 'var(--clr-ch-v)' },
         { from: 't',  to: 'op-merge', color: 'var(--clr-ch-t)' },
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -550,7 +550,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -572,7 +572,7 @@
         { from: 'fus-r', to: 'op-idwt', color: 'var(--clr-ch-r)' },
         { from: 'fus-g', to: 'op-idwt', color: 'var(--clr-ch-g)' },
         { from: 'fus-b', to: 'op-idwt', color: 'var(--clr-ch-b)' },
-        { from: 'op-idwt', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-idwt', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -730,7 +730,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',      to: 'op-split',     color: 'var(--clr-border)' },
+        { from: 'src-rgb',      to: 'op-split',     color: 'var(--clr-wire)' },
         { from: 'src-lwir',     to: 'ch-t',         color: 'var(--clr-ch-t)' },
         { from: 'op-split',     to: 'ch-r',         color: 'var(--clr-ch-r)' },
         { from: 'op-split',     to: 'ch-g',         color: 'var(--clr-ch-g)' },
@@ -752,7 +752,7 @@
         { from: 'fus-r',        to: 'op-curv-bwd',  color: 'var(--clr-ch-r)' },
         { from: 'fus-g',        to: 'op-curv-bwd',  color: 'var(--clr-ch-g)' },
         { from: 'fus-b',        to: 'op-curv-bwd',  color: 'var(--clr-ch-b)' },
-        { from: 'op-curv-bwd',  to: 'out',          color: 'var(--clr-border)' },
+        { from: 'op-curv-bwd',  to: 'out',          color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -843,7 +843,8 @@
         return o;
       });
     }
-    const output = falseColourImageData(oc1, oc2, oc3, w, h);
+    // As in Python, whose three components are the blue, green, and red of a BGR image.
+    const output = falseColourImageData(oc3, oc2, oc1, w, h);
 
     const imgChR = falseColourImageData(chR, new Uint8Array(n), new Uint8Array(n), w, h);
     const imgChG = falseColourImageData(new Uint8Array(n), chG, new Uint8Array(n), w, h);
@@ -892,7 +893,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -903,131 +904,7 @@
         { from: 'ch-t',     to: opId,       color: 'var(--clr-ch-t)' },
         ...ids.map((id, k) => ({ from: opId,    to: id,         color: clrVars[k] })),
         ...ids.map((id, k) => ({ from: id,      to: 'op-merge', color: clrVars[k] })),
-        { from: 'op-merge', to: 'out',      color: 'var(--clr-border)' },
-      ],
-      output,
-    };
-  }
-
-  /* ════════════════════════════════════════════════════════════════
-     ALPHA FUSION ALGORITHMS
-  ════════════════════════════════════════════════════════════════ */
-
-  function _computeAlphaFusion(rgbData, lwirData, w, h, mode) {
-    const n   = w * h;
-    const rgb = rgbData.data, lwir = lwirData.data;
-
-    const chR = new Uint8Array(n), chG = new Uint8Array(n);
-    const chB = new Uint8Array(n), chT = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      chR[i] = rgb[i * 4]; chG[i] = rgb[i * 4 + 1];
-      chB[i] = rgb[i * 4 + 2]; chT[i] = lwir[i * 4];
-    }
-
-    const fGrey = new Float32Array(n);
-    for (let i = 0; i < n; i++) fGrey[i] = 0.299 * chR[i] + 0.587 * chG[i] + 0.114 * chB[i];
-    const fT    = new Float32Array(chT);
-
-    let alpha;
-    let opLabelKey;
-
-    if (mode === 'sobel') {
-      opLabelKey = 'sobelOp';
-      alpha = buildAlphaMap(sobelMagnitude(fGrey, w, h), sobelMagnitude(fT, w, h));
-    } else if (mode === 'ssim') {
-      opLabelKey = 'localVarOp';
-      alpha = buildAlphaMap(localVariance(fGrey, w, h, 2), localVariance(fT, w, h, 2));
-    } else {
-      // superpixel: 16×16 patches
-      opLabelKey = 'patchStdOp';
-      const PATCH = 16;
-      alpha = new Float32Array(n);
-      for (let py = 0; py < h; py += PATCH) {
-        for (let px = 0; px < w; px += PATCH) {
-          const pw = Math.min(PATCH, w - px), ph = Math.min(PATCH, h - py);
-          const pn = pw * ph;
-          let sumG = 0, sumT = 0;
-          for (let dy = 0; dy < ph; dy++) {
-            for (let dx = 0; dx < pw; dx++) {
-              const idx = (py + dy) * w + (px + dx);
-              sumG += fGrey[idx]; sumT += fT[idx];
-            }
-          }
-          const mG = sumG / pn, mT = sumT / pn;
-          let vG = 0, vT = 0;
-          for (let dy = 0; dy < ph; dy++) {
-            for (let dx = 0; dx < pw; dx++) {
-              const idx = (py + dy) * w + (px + dx);
-              vG += (fGrey[idx] - mG) ** 2;
-              vT += (fT[idx] - mT) ** 2;
-            }
-          }
-          const stdG = Math.sqrt(vG / pn), stdT = Math.sqrt(vT / pn);
-          const a = stdG / (stdG + stdT + 1e-6);
-          for (let dy = 0; dy < ph; dy++) {
-            for (let dx = 0; dx < pw; dx++) {
-              alpha[(py + dy) * w + (px + dx)] = a;
-            }
-          }
-        }
-      }
-    }
-
-    const imgAlpha = alphaHeatmap(alpha, w, h);
-    const outR = alphaBlend(alpha, new Float32Array(chR), fT);
-    const outG = alphaBlend(alpha, new Float32Array(chG), fT);
-    const outB = alphaBlend(alpha, new Float32Array(chB), fT);
-    const output = falseColourImageData(outR, outG, outB, w, h);
-
-    const imgChR = falseColourImageData(chR, new Uint8Array(n), new Uint8Array(n), w, h);
-    const imgChG = falseColourImageData(new Uint8Array(n), chG, new Uint8Array(n), w, h);
-    const imgChB = falseColourImageData(new Uint8Array(n), new Uint8Array(n), chB, w, h);
-    const imgChT = greyImageData(chT, w, h);
-
-    return {
-      stages: [
-        {
-          key: `${mode}-channels`,
-          opNode: { id: 'op-split', labelKey: 'splitRgb' },
-          cards: [
-            { id: 'ch-r', imageData: imgChR, cardClass: 'pipe-card--r', desc: 'R' },
-            { id: 'ch-g', imageData: imgChG, cardClass: 'pipe-card--g', desc: 'G' },
-            { id: 'ch-b', imageData: imgChB, cardClass: 'pipe-card--b', desc: 'B' },
-            { id: 'ch-t', imageData: imgChT, cardClass: 'pipe-card--t', desc: 'T', separateBefore: true },
-          ],
-        },
-        {
-          key: `${mode}-alpha`,
-          opNode: { id: 'op-alpha', labelKey: opLabelKey },
-          cards: [
-            { id: 'alpha', imageData: imgAlpha, cardClass: 'pipe-card--alpha', descKey: 'alphaMap' },
-          ],
-        },
-        {
-          key: `${mode}-out`,
-          opNode: { id: 'op-blend', labelKey: 'alphaBlend' },
-          cards: [
-            { id: 'out', imageData: output, cardClass: 'pipe-card--out', isOutput: true },
-          ],
-        },
-      ],
-      connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
-        { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
-        { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
-        { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
-        { from: 'op-split', to: 'ch-b',     color: 'var(--clr-ch-b)' },
-        { from: 'ch-r',     to: 'op-alpha', color: 'var(--clr-ch-r)' },
-        { from: 'ch-g',     to: 'op-alpha', color: 'var(--clr-ch-g)' },
-        { from: 'ch-b',     to: 'op-alpha', color: 'var(--clr-ch-b)' },
-        { from: 'ch-t',     to: 'op-alpha', color: 'var(--clr-ch-t)' },
-        { from: 'op-alpha', to: 'alpha',    color: 'var(--clr-ch-alpha)' },
-        { from: 'alpha',    to: 'op-blend', color: 'var(--clr-ch-alpha)' },
-        { from: 'ch-r',     to: 'op-blend', color: 'var(--clr-ch-r)' },
-        { from: 'ch-g',     to: 'op-blend', color: 'var(--clr-ch-g)' },
-        { from: 'ch-b',     to: 'op-blend', color: 'var(--clr-ch-b)' },
-        { from: 'ch-t',     to: 'op-blend', color: 'var(--clr-ch-t)' },
-        { from: 'op-blend', to: 'out',      color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out',      color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -1148,9 +1025,9 @@
           key: 'sobel-fuse',
           opNode: null,
           cards: [
-            { id: 'fus-r', imageData: imgFusR, cardClass: 'pipe-card--r', desc: '(1-wₜ)R + wₜT' },
-            { id: 'fus-g', imageData: imgFusG, cardClass: 'pipe-card--g', desc: '(1-wₜ)G + wₜT' },
-            { id: 'fus-b', imageData: imgFusB, cardClass: 'pipe-card--b', desc: '(1-wₜ)B + wₜT' },
+            { id: 'fus-r', imageData: imgFusR, cardClass: 'pipe-card--r', desc: '(1−wₜ)·R+wₜ·T' },
+            { id: 'fus-g', imageData: imgFusG, cardClass: 'pipe-card--g', desc: '(1−wₜ)·G+wₜ·T' },
+            { id: 'fus-b', imageData: imgFusB, cardClass: 'pipe-card--b', desc: '(1−wₜ)·B+wₜ·T' },
           ],
         },
         {
@@ -1162,7 +1039,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -1187,7 +1064,7 @@
         { from: 'fus-r',    to: 'op-merge', color: 'var(--clr-ch-r)' },
         { from: 'fus-g',    to: 'op-merge', color: 'var(--clr-ch-g)' },
         { from: 'fus-b',    to: 'op-merge', color: 'var(--clr-ch-b)' },
-        { from: 'op-merge', to: 'out',      color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out',      color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -1290,11 +1167,6 @@
       for (let i = 0; i < n; i++) out[i] = Math.round(255 * Math.pow((map[i] - mn) / range, 0.6));
       return out;
     }
-    function weightToByte(wmap) { // already normalized to [0,1]
-      const out = new Uint8Array(n);
-      for (let i = 0; i < n; i++) out[i] = Math.round(255 * wmap[i]);
-      return out;
-    }
 
     const imgChR = falseColourImageData(chR, new Uint8Array(n), new Uint8Array(n), w, h);
     const imgChG = falseColourImageData(new Uint8Array(n), chG, new Uint8Array(n), w, h);
@@ -1368,7 +1240,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -1401,7 +1273,7 @@
         { from: 'fus-r', to: 'op-merge', color: 'var(--clr-ch-r)' },
         { from: 'fus-g', to: 'op-merge', color: 'var(--clr-ch-g)' },
         { from: 'fus-b', to: 'op-merge', color: 'var(--clr-ch-b)' },
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -1669,7 +1541,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -1678,8 +1550,8 @@
         { from: 'ch-g', to: 'op-slic', color: 'var(--clr-ch-g)' },
         { from: 'ch-b', to: 'op-slic', color: 'var(--clr-ch-b)' },
         { from: 'ch-t', to: 'op-slic', color: 'var(--clr-ch-t)' },
-        { from: 'op-slic', to: 'seg', color: 'var(--clr-border)' },
-        { from: 'seg', to: 'op-regstd', color: 'var(--clr-border)' },
+        { from: 'op-slic', to: 'seg', color: 'var(--clr-wire)' },
+        { from: 'seg', to: 'op-regstd', color: 'var(--clr-wire)' },
         { from: 'ch-r', to: 'op-regstd', color: 'var(--clr-ch-r)' },
         { from: 'ch-g', to: 'op-regstd', color: 'var(--clr-ch-g)' },
         { from: 'ch-b', to: 'op-regstd', color: 'var(--clr-ch-b)' },
@@ -1701,7 +1573,7 @@
         { from: 'fus-r', to: 'op-merge', color: 'var(--clr-ch-r)' },
         { from: 'fus-g', to: 'op-merge', color: 'var(--clr-ch-g)' },
         { from: 'fus-b', to: 'op-merge', color: 'var(--clr-ch-b)' },
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };
@@ -1803,7 +1675,7 @@
     }
 
     const [c1, c2, c3] = proj.map(normalizeToUint8);
-    const output = falseColourImageData(c1, c2, c3, w, h);
+    const output = falseColourImageData(c3, c2, c1, w, h);    // BGR in Python, as in PCA
 
     // Factor score maps as GREYSCALE images (F1/F2/F3). The factors are abstract
     // latent variables, not R/G/B colour channels, so they are shown grey (matches
@@ -1885,7 +1757,7 @@
         },
       ],
       connections: [
-        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-border)' },
+        { from: 'src-rgb',  to: 'op-split', color: 'var(--clr-wire)' },
         { from: 'src-lwir', to: 'ch-t',     color: 'var(--clr-ch-t)' },
         { from: 'op-split', to: 'ch-r',     color: 'var(--clr-ch-r)' },
         { from: 'op-split', to: 'ch-g',     color: 'var(--clr-ch-g)' },
@@ -1900,7 +1772,7 @@
         { from: 'op-fa', to: 'resid', color: 'var(--clr-ch-alpha)' },
         // Only the 3 factors merge into the false-colour output (ε is diagnostic).
         ...facIds.map((id, k) => ({ from: id, to: 'op-merge', color: facClr[k] })),
-        { from: 'op-merge', to: 'out', color: 'var(--clr-border)' },
+        { from: 'op-merge', to: 'out', color: 'var(--clr-wire)' },
       ],
       output,
     };

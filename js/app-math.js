@@ -428,36 +428,6 @@
   }
 
   /**
-   * Compute local variance in a (2*radius+1)² neighbourhood for each pixel.
-   * Returns Float32Array.
-   */
-  function localVariance(ch, w, h, radius) {
-    const n    = w * h;
-    const out  = new Float32Array(n);
-    const diam = 2 * radius + 1;
-    const kernel = new Float32Array(diam).fill(1 / diam);
-    const mean = separableConvolve(ch, w, h, kernel);
-    const sq = new Float32Array(n);
-    for (let i = 0; i < n; i++) sq[i] = ch[i] * ch[i];
-    const meanSq = separableConvolve(sq, w, h, kernel);
-    for (let i = 0; i < n; i++) {
-      out[i] = Math.max(0, meanSq[i] - mean[i] * mean[i]);
-    }
-    return out;
-  }
-
-  /**
-   * Build per-pixel α = a / (a + b + ε) from two magnitude arrays.
-   * Returns Float32Array in [0, 1].
-   */
-  function buildAlphaMap(a, b) {
-    const EPS = 1e-6;
-    const alpha = new Float32Array(a.length);
-    for (let i = 0; i < a.length; i++) alpha[i] = a[i] / (a[i] + b[i] + EPS);
-    return alpha;
-  }
-
-  /**
    * α-blend: each output channel = α·src + (1-α)·T, then normalize to [0, 255].
    */
   function alphaBlend(alpha, src, thermal) {
@@ -508,6 +478,6 @@
     // Reprojection math
     normalizeToUint8, haarDWT2, haarIDWT2, gaussianKernel1D, separableConvolve, jacobiEigen4,
     // Alpha-fusion math
-    sobelMagnitude, localVariance, buildAlphaMap, alphaBlend, alphaHeatmap,
+    sobelMagnitude, alphaBlend, alphaHeatmap,
   };
 })();

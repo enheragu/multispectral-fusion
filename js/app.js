@@ -7,11 +7,14 @@
      CONSTANTS
   ════════════════════════════════════════════════════════════════ */
 
-  // Preloaded example pairs (paths relative to the tool root)
+  // Preloaded example pairs (paths relative to the tool root). `fused` starts the names of their exact results, computed
+  // beforehand by scripts/render_fusion_examples.py at FUSED_SIDE, so that the examples do not need Python.
   const EXAMPLES = [
-    { label: 'KAIST Day', rgb: 'media/KAIST_day_visible_image.png', lwir: 'media/KAIST_day_lwir_image.png', credit: 'kaist' },
-    { label: 'LLVIP', rgb: 'media/LLVIP_visible_image.png', lwir: 'media/LLVIP_lwir_image.png', credit: 'llvip' },
+    { label: 'KAIST Day', rgb: 'media/KAIST_day_visible_image.png', lwir: 'media/KAIST_day_lwir_image.png', fused: 'media/fused/KAIST_day', credit: 'kaist' },
+    { label: 'LLVIP', rgb: 'media/LLVIP_visible_image.png', lwir: 'media/LLVIP_lwir_image.png', fused: 'media/fused/LLVIP', credit: 'llvip' },
   ];
+  const FUSED_SIDE = 512;
+  const BUILD = new URL(document.currentScript.src).search;   // ?v=<build>: each build asks for its own files
 
   // Source of each example pair, shown under the selector (same citations as the
   // Model & Data Inspector of mlv-tools). The LLVIP pair is image 210263 of its
@@ -30,17 +33,32 @@
     },
   };
 
-  const METHODS_STATIC = ['rgbt', 'hsvt', 'vths', 'vt'];
-  const METHODS_REPR   = ['wavelet', 'waveletmax', 'curvelet', 'curveletmax', 'pca', 'fa'];
-  const METHODS_ALPHA  = ['sobel', 'ssim', 'superpixel'];
-  const ALL_METHODS    = [...METHODS_STATIC, ...METHODS_REPR, ...METHODS_ALPHA];
+  // Families of methods. The first method of each opens with it.
+  const STRATEGIES = {
+    'static-early': {
+      methods: ['rgbt', 'hsvt', 'vths', 'vt'],
+      tabsId: 'method-tabs', hintId: 'strategy-hint', listId: 'strategy-methods-static',
+    },
+    repr: {
+      methods: ['wavelet', 'waveletmax', 'curvelet', 'curveletmax', 'pca', 'fa'],
+      tabsId: 'method-tabs-repr', hintId: 'strategy-hint-repr', listId: 'strategy-methods-repr',
+    },
+    alpha: {
+      methods: ['sobel', 'ssim', 'superpixel'],
+      tabsId: 'method-tabs-alpha', hintId: 'strategy-hint-alpha', listId: 'strategy-methods-alpha',
+    },
+  };
+  const ALL_METHODS = Object.values(STRATEGIES).flatMap((strategy) => strategy.methods);
+
+  // Their intermediate cards show previews with enhanced contrast, marked with an asterisk.
+  const STAR_METHODS = new Set(['wavelet', 'waveletmax', 'curvelet', 'curveletmax', 'sobel', 'ssim', 'superpixel', 'fa']);
 
   /* ════════════════════════════════════════════════════════════════
      I18N
   ════════════════════════════════════════════════════════════════ */
 
   const i18nApi = window.FusionI18n;
-  let _i18nCopy = null;   // full translations dict for the active language (set in applyTranslations)
+  const copy = () => i18nApi.getCopy(i18nApi.getLang());   // for the nested texts: t() only returns strings
 
   /* ════════════════════════════════════════════════════════════════
      IMPORTS FROM COMPANION MODULES
@@ -48,40 +66,39 @@
 
   const { bitmapToImageData, workingSize, equalizeToOffscreenCanvas } = window.FusionMath;
   const { COMPUTE_FN } = window.FusionCompute;
+  const { downloadCanvas } = window.SharedUiCore;
 
   /* ════════════════════════════════════════════════════════════════
      STATE
   ════════════════════════════════════════════════════════════════ */
 
   const state = {
-    lang: 'en',
     activeExample: null,
     activeStrategy: 'static-early',
     activeMethod: 'rgbt',
     pipelineResults: {},
     pipelineImageData: {},  // canvasId → full-res ImageData
+    diagramHeight: 0,       // of the last diagram drawn
+    anchor: null,           // bottom tab that was pressed, and where it was (see releaseAnchor)
     generating: false,
-    maxWorkSide: 512,   // resolution cap (longer side); user-selectable, 0 = full res
-    equalizeRgb:  false,
-    equalizeLwir: false,
-    rawRgb:       null,
-    rawRgbLabel:  '',
-    rawLwir:      null,
-    rawLwirLabel: '',
-    histCharts:   { rgb: null, lwir: null, modal: null },
-    histLog:      true,    // histogram Y axis: false=linear, true=logarithmic (shared by thumbnails + modal).
+    maxWorkSide: FUSED_SIDE,   // resolution cap (longer side); user-selectable, 0 = full res
+    // The two images: the one loaded, the one the user gave (kept while an example is shown) and whether it is equalized.
+    images: {
+      rgb:  { raw: null, label: '', custom: null, customLabel: '', equalize: false },
+      lwir: { raw: null, label: '', custom: null, customLabel: '', equalize: false },
+    },
+    loadingExample: new Set(),   // images of the active example still on their way
+    loadError:    null,    // status key of a picture that could not be read
+    runError:     false,   // the last run could not prepare the images
+    histLog:      true,    // histogram Y axis: false=linear, true=logarithmic (thumbnails and enlarged one).
                            // Default log: image histograms have a huge dynamic range (a spike at one
                            // intensity dwarfs the rest) so linear collapses most channels to a flat line.
     pipelineConnectionData: {},  // method → { cardEls, opNodeEls, connections }
-    isCustomMode:     false,
-    customRgbBitmap:  null,
-    customRgbLabel:   '',
-    customLwirBitmap: null,
-    customLwirLabel:  '',
-    // Counter-based example load guard (async-safe).
-    // Set to 2 before a loadExample call; each card's onLoad decrements it.
-    // While > 0, onLoad is treated as a programmatic example load, not user-initiated.
-    _exampleLoadsExpected: 0,
+    fusionInput:  null,    // { rgbData, lwirData, w, h, … } of the last run; what every result belongs to
+    pyOutputs:    {},      // method → ImageData of the Python reference
+    pyPending:    {},      // method → where it is coming from: 'file' (computed beforehand) or 'python'
+    pyFailed:     {},      // method → true when Python could not compute it and the JS approximation stays
+    isCustomMode: false,
   };
 
   ALL_METHODS.forEach((m) => { state.pipelineResults[m] = null; });
@@ -91,49 +108,23 @@
   ════════════════════════════════════════════════════════════════ */
 
   const dom = {
-    subtitle:         document.getElementById('subtitle'),
-    introTitle:       document.getElementById('intro-title'),
-    introText:        document.getElementById('intro-text'),
-    cfgTitle:         document.getElementById('cfg-title'),
-
     selectExample:    document.getElementById('select-example'),
-    lblExamples:      document.getElementById('lbl-examples'),
     selectResolution: document.getElementById('select-resolution'),
-    badgeRgb:         document.getElementById('badge-rgb'),
-    badgeLwir:        document.getElementById('badge-lwir'),
-    srcRgbTitle:      document.getElementById('src-rgb-title'),
-    srcLwirTitle:     document.getElementById('src-lwir-title'),
     histRgb:          document.getElementById('hist-rgb'),
     histLwir:         document.getElementById('hist-lwir'),
     btnExpandHistRgb: document.getElementById('btn-expand-hist-rgb'),
     btnExpandHistLwir:document.getElementById('btn-expand-hist-lwir'),
     histLogScale:     document.getElementById('hist-log-scale'),
-    lblHistLog:       document.getElementById('lbl-hist-log'),
     chkEqualizeRgb:   document.getElementById('chk-equalize-rgb'),
     chkEqualizeLwir:  document.getElementById('chk-equalize-lwir'),
-    lblEqualizeRgb:   document.getElementById('lbl-equalize-rgb'),
-    lblEqualizeLwir:  document.getElementById('lbl-equalize-lwir'),
 
     btnGenerate:      document.getElementById('btn-generate'),
     btnDownload:      document.getElementById('btn-download-active'),
-    status:           document.getElementById('status'),
 
-    strategyHint:     document.getElementById('strategy-hint'),
-
+    pipelineContainer: document.querySelector('.pipeline-container'),
     pipelinePanels:   Object.fromEntries(
       ALL_METHODS.map((m) => [m, document.getElementById(`pipeline-${m}`)])
     ),
-
-    modalOverlay:     document.getElementById('image-modal-overlay'),
-    modalCanvas:      document.getElementById('image-modal-canvas'),
-    modalTitle:       document.getElementById('image-modal-title'),
-    btnCloseModal:    document.getElementById('btn-close-image-modal'),
-    btnDownloadModal: document.getElementById('btn-download-image-modal'),
-
-    histModalOverlay:  document.getElementById('hist-modal-overlay'),
-    histModalCanvas:   document.getElementById('hist-modal-canvas'),
-    histModalTitle:    document.getElementById('hist-modal-title'),
-    btnCloseHistModal: document.getElementById('btn-close-hist-modal'),
 
   };
 
@@ -167,38 +158,37 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || name;
   }
 
+  function histChannelColors(type) {
+    return (type === 'rgb' ? ['--clr-ch-r', '--clr-ch-g', '--clr-ch-b'] : ['--clr-ch-t']).map(cssVar);
+  }
+
+  function histChannels(type, bitmap) {
+    const { hR, hG, hB } = computePixelHistogram(bitmap);
+    return type === 'rgb' ? [hR, hG, hB] : [hR];
+  }
+
   function histChannelLabels(type) {
     return type === 'rgb'
       ? [i18nApi.t('histChannelR'), i18nApi.t('histChannelG'), i18nApi.t('histChannelB')]
       : [i18nApi.t('histChannelT')];
   }
 
-  function createHistogramChart(canvas, type, { minimized = true, log = false } = {}) {
-    const yType = log ? 'logarithmic' : 'linear';
-    const yMin  = log ? 1 : 0;
-    if (!canvas || !window.Chart || !window.SharedChartLegend) return null;
+  /** Chart of the enlarged histogram, with one line per channel. */
+  function createHistogramChart(canvas, type, channels) {
     const L = window.SharedChartLegend;
     const theme = L.getChartTheme();
-    const empty = () => Array.from({ length: 256 }, (_, x) => ({ x, y: 0 }));
-
-    const clrR = cssVar('--clr-ch-r');
-    const clrG = cssVar('--clr-ch-g');
-    const clrB = cssVar('--clr-ch-b');
-    const clrT = cssVar('--clr-ch-t');
-
+    const log = state.histLog;
     const FILL_BASE = 0.12;
-    const baseDs = { parsing: false, fill: true, pointRadius: 0, tension: 0.1, borderWidth: 1.5 };
 
-    const chLabels = histChannelLabels(type);
-    const datasets = type === 'rgb'
-      ? [
-          { ...baseDs, label: chLabels[0], data: empty(), borderColor: clrR, backgroundColor: L.withAlpha(clrR, FILL_BASE) },
-          { ...baseDs, label: chLabels[1], data: empty(), borderColor: clrG, backgroundColor: L.withAlpha(clrG, FILL_BASE) },
-          { ...baseDs, label: chLabels[2], data: empty(), borderColor: clrB, backgroundColor: L.withAlpha(clrB, FILL_BASE) },
-        ]
-      : [
-          { ...baseDs, label: chLabels[0], data: empty(), borderColor: clrT, backgroundColor: L.withAlpha(clrT, 0.22) },
-        ];
+    const colors = histChannelColors(type);
+    const labels = histChannelLabels(type);
+    const datasets = channels.map((counts, i) => ({
+      parsing: false, fill: true, pointRadius: 0, tension: 0.1, borderWidth: 1.5,
+      label: labels[i],
+      data: histPointData(counts, log),
+      borderColor: colors[i],
+      backgroundColor: L.withAlpha(colors[i], FILL_BASE),
+    }));
 
     // Start from the shared legend (theme-aware labels) but REPLACE its hover
     // handlers with a much stronger highlight: the hovered channel goes fully
@@ -233,7 +223,13 @@
       ci.update('none');
     };
 
-    const chart = new window.Chart(canvas, {
+    // Log: from 1 to the peak, so that both the spike and the long tail are legible (image histograms have a huge
+    // dynamic range). Linear: the whole range, the dominant peak at full height.
+    const peak = channels.reduce((max, counts) => counts.reduce((m, n) => Math.max(m, n), max), 0);
+    const yMin = log ? 1 : 0;
+    const yMax = log ? (peak > 1 ? peak : undefined) : (peak > 0 ? Math.ceil(peak * 1.02) : undefined);
+
+    return new window.Chart(canvas, {
       type: 'line',
       data: { datasets },
       options: L.buildChartOptions({
@@ -241,65 +237,31 @@
         parsing: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: minimized ? { display: false } : legendWithHighlight,
+          legend: legendWithHighlight,
           tooltip: L.createTooltipOptions({
             mode: 'index',
             intersect: false,
             callbacks: {
               title: (items) => items[0] ? `${i18nApi.t('histIntensity')}: ${items[0].parsed.x}` : '',
-              label: (item) => `${item.dataset.label}: ${item.parsed.y.toLocaleString()}`,
+              label: (item) => `${item.dataset.label}: ${item.parsed.y.toLocaleString('en-US')}`,
             },
           }),
         },
-        scales: minimized
-          ? { x: { display: false, min: 0, max: 255 }, y: { display: false, type: yType, min: yMin } }
-          : {
-              x: L.buildLinearScale(i18nApi.t('histIntensity'), 0, 255, { ticks: { maxTicksLimit: 9, color: theme.text } }),
-              y: Object.assign(L.buildLinearScale(i18nApi.t('histCount'), yMin, undefined, { ticks: { maxTicksLimit: 5, color: theme.text } }), { type: yType }),
-            },
+        scales: {
+          x: L.buildLinearScale(i18nApi.t('histIntensity'), 0, 255, { ticks: { maxTicksLimit: 9, color: theme.text } }),
+          y: Object.assign(L.buildLinearScale(i18nApi.t('histCount'), yMin, yMax, { ticks: { maxTicksLimit: 5, color: theme.text } }),
+            { type: log ? 'logarithmic' : 'linear' }),
+        },
       }),
     });
-
-    // Which state slot holds the live chart for this canvas (thumbnails are
-    // recreated on every update, so listeners must read the slot, not a stale
-    // closure over `chart`).
-    const slot = minimized ? type : 'modal';
-
-    if (minimized) {
-      canvas.style.cursor = 'zoom-in';
-    } else {
-      window.SharedChartInteractions?.attach({
-        canvas,
-        getChart: () => state.histCharts.modal,
-        defaults: { xMin: 0, xMax: 255, mode: 'x' },
-      });
-    }
-
-    // Bind canvas listeners exactly once per canvas (the chart instance behind a
-    // canvas is replaced on update; the listeners always resolve the current one).
-    if (!canvas._histBound) {
-      canvas._histBound = true;
-      if (minimized) {
-        canvas.addEventListener('click', () => openHistogramModal(type));
-      }
-      canvas.addEventListener('mouseleave', () => {
-        const c = state.histCharts[slot];
-        if (!c) return;
-        if (c.tooltip) c.tooltip.setActiveElements([], { x: 0, y: 0 });
-        c.setActiveElements([]);
-        c.update('none');
-      });
-    }
-
-    return chart;
   }
 
   /**
    * Draw the per-channel histogram directly on the small thumbnail canvas.
    * Chart.js mis-renders the line on this tiny canvas (the line drew flat at the
    * top regardless of the — verified correct — scale mapping). A direct 2D draw
-   * sidesteps that entirely and is all a non-interactive preview needs. The expand
-   * modal keeps Chart.js (which renders fine at full size).
+   * sidesteps that entirely and is all a non-interactive preview needs. The
+   * enlarged one keeps Chart.js (which renders fine at full size).
    */
   function drawThumbnailHistogram(canvas, channels, colors, log) {
     const dpr = window.devicePixelRatio || 1;
@@ -341,100 +303,37 @@
   }
 
   function updateHistogramChart(type, bitmap) {
-    const canvas = type === 'rgb' ? dom.histRgb : dom.histLwir;
-    if (!canvas) return;
-
-    // Thumbnails are hand-drawn (see drawThumbnailHistogram). Tear down any leftover
-    // Chart.js instance bound to this canvas from an earlier build.
-    const existing = window.Chart && window.Chart.getChart ? window.Chart.getChart(canvas) : null;
-    if (existing) existing.destroy();
-    state.histCharts[type] = null;
-
-    if (!bitmap) { const c = canvas.getContext('2d'); c.clearRect(0, 0, canvas.width, canvas.height); return; }
-
-    const hist = computePixelHistogram(bitmap);
-    if (!hist) return;
-
-    const channels = type === 'rgb' ? [hist.hR, hist.hG, hist.hB] : [hist.hR];
-    const colors = type === 'rgb'
-      ? [cssVar('--clr-ch-r'), cssVar('--clr-ch-g'), cssVar('--clr-ch-b')]
-      : [cssVar('--clr-ch-t')];
-    drawThumbnailHistogram(canvas, channels, colors, state.histLog);
+    const isRgb = type === 'rgb';
+    const canvas = isRgb ? dom.histRgb : dom.histLwir;
+    (isRgb ? dom.btnExpandHistRgb : dom.btnExpandHistLwir).disabled = !bitmap;
+    if (!bitmap) {
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    drawThumbnailHistogram(canvas, histChannels(type, bitmap), histChannelColors(type), state.histLog);
   }
 
-  /**
-   * Configure a histogram chart's Y axis for the active scale mode.
-   * Linear: cap at a high percentile of non-zero bin counts so one dominant bin
-   *   (e.g. B spiking at intensity 0) doesn't squash the other channels into a
-   *   near-flat line.
-   * Log: full range [1, peak] so both the spike and the long tail are legible —
-   *   the natural fix for image histograms with a huge dynamic range.
-   * `channels` is an array of per-series count arrays.
-   */
-  function applyHistYScale(chart, channels, minimized) {
-    const y = chart.options.scales?.y;
-    if (!y) return;
-    let peak = 0;
-    for (const ch of channels) for (let i = 0; i < ch.length; i++) if (ch[i] > peak) peak = ch[i];
-    // y.type is fixed at chart creation (switching it at runtime renders broken on
-    // the small thumbnail canvas); here we only set the range.
-    if (state.histLog) {
-      y.min = 1;
-      y.max = peak > 1 ? peak : undefined;
-    } else {
-      y.min = 0;
-      if (minimized) {
-        // Tiny thumbnail: cap at a high percentile so one dominant bin doesn't
-        // squash the rest into a flat line.
-        const counts = [];
-        for (const ch of channels) for (let i = 0; i < ch.length; i++) if (ch[i] > 0) counts.push(ch[i]);
-        counts.sort((a, b) => a - b);
-        y.max = counts.length
-          ? Math.max(1, Math.ceil(counts[Math.min(counts.length - 1, Math.floor(counts.length * 0.98))] * 1.1))
-          : undefined;
-      } else {
-        // Expand modal: full range, the dominant peak is fine to show at full height.
-        y.max = peak > 0 ? Math.ceil(peak * 1.02) : undefined;
-      }
-    }
+  /** An image as it is shown: equalized or not. */
+  function displayedImage(type) {
+    const { raw, equalize } = state.images[type];
+    return raw && equalize ? equalizeToOffscreenCanvas(raw, type) : raw;
   }
 
-  function clearHistModalChart() {
-    if (state.histCharts.modal) {
-      window.SharedChartInteractions?.detach(dom.histModalCanvas);
-      state.histCharts.modal.destroy();
-      state.histCharts.modal = null;
-    }
+  const histWindow = window.SharedChartInteractions.createWindow('hist-window');
+
+  function openHistogram(type) {
+    if (!displayedImage(type)) return;
+    histWindow.open({
+      title: () => document.getElementById(`hist-${type}-title`).textContent,
+      draw: (canvas) => createHistogramChart(canvas, type, histChannels(type, displayedImage(type))),
+      zoom: 'x',
+    });
   }
 
-  function openHistogramModal(type) {
-    const raw = type === 'rgb' ? state.rawRgb : state.rawLwir;
-    if (!raw || !dom.histModalCanvas) return;
-    const eq = type === 'rgb' ? state.equalizeRgb : state.equalizeLwir;
-    const bitmap = eq ? equalizeToOffscreenCanvas(raw, type) : raw;
-
-    clearHistModalChart();
-
-    const chart = createHistogramChart(dom.histModalCanvas, type, { minimized: false, log: state.histLog });
-    state.histCharts.modal = chart;
-
-    if (chart) {
-      const hist = computePixelHistogram(bitmap);
-      if (hist) {
-        const channels = type === 'rgb' ? [hist.hR, hist.hG, hist.hB] : [hist.hR];
-        channels.forEach((ch, i) => { chart.data.datasets[i].data = histPointData(ch, state.histLog); });
-        applyHistYScale(chart, channels, false);
-        chart.update('none');
-      }
-    }
-    state.histModalType = type;
-
-    if (dom.histModalTitle) {
-      dom.histModalTitle.textContent = i18nApi.t(type === 'rgb' ? 'histRgbTitle' : 'histLwirTitle');
-    }
-    dom.histModalOverlay.classList.remove('hidden');
-    dom.histModalOverlay.setAttribute('aria-hidden', 'false');
-    requestAnimationFrame(() => state.histCharts.modal?.resize());
+  function redrawHistograms() {
+    updateHistogramChart('rgb', displayedImage('rgb'));
+    updateHistogramChart('lwir', displayedImage('lwir'));
+    histWindow.redraw();
   }
 
   /* ════════════════════════════════════════════════════════════════
@@ -442,26 +341,16 @@
   ════════════════════════════════════════════════════════════════ */
 
   function updateCardEqualization(type) {
-    const raw   = type === 'rgb' ? state.rawRgb   : state.rawLwir;
-    const label = type === 'rgb' ? state.rawRgbLabel : state.rawLwirLabel;
-    const card  = type === 'rgb' ? cardRgb  : cardLwir;
-    if (!raw) return;
-    const eq = type === 'rgb' ? state.equalizeRgb : state.equalizeLwir;
-    const display = eq ? equalizeToOffscreenCanvas(raw, type) : raw;
-    card.setImage(display, label);
+    const display = displayedImage(type);
+    if (!display) return;
+    cards[type].setImage(display, state.images[type].label);
     updateHistogramChart(type, display);
   }
 
   function setEqualization(type, enabled) {
-    if (type === 'rgb') {
-      state.equalizeRgb = enabled;
-      if (dom.chkEqualizeRgb) dom.chkEqualizeRgb.checked = enabled;
-    } else {
-      state.equalizeLwir = enabled;
-      if (dom.chkEqualizeLwir) dom.chkEqualizeLwir.checked = enabled;
-    }
+    state.images[type].equalize = enabled;
     updateCardEqualization(type);
-    if (cardRgb?.hasImage() && cardLwir?.hasImage()) Promise.resolve().then(runFusion);
+    onImageChange();
   }
 
   /* ════════════════════════════════════════════════════════════════
@@ -470,107 +359,94 @@
 
   function applyMode(isCustom) {
     state.isCustomMode = isCustom;
-    document.getElementById('card-rgb') ?.classList.toggle('mode-example', !isCustom);
-    document.getElementById('card-lwir')?.classList.toggle('mode-example', !isCustom);
+    cards.rgb.setExample(!isCustom);
+    cards.lwir.setExample(!isCustom);
   }
 
   /* ════════════════════════════════════════════════════════════════
      IMAGE CARDS (shared widget wiring)
   ════════════════════════════════════════════════════════════════ */
 
-  let cardRgb, cardLwir;
+  const cards = { rgb: null, lwir: null };
 
   function onImageChange() {
-    ALL_METHODS.forEach((m) => { state.pipelineResults[m] = null; });
-    state.pipelineConnectionData = {};
-    state.pipelineImageData = {};
-    dom.btnDownload.disabled = true;
-    updateStatus();
-    if (cardRgb.hasImage() && cardLwir.hasImage()) {
-      Promise.resolve().then(runFusion);
-    }
+    if (state.loadingExample.size) return;   // the other image of the example is on its way
+    clearPipelines();
+    if (hasBothImages()) Promise.resolve().then(runFusion);
   }
 
-  function initImageCards() {
-    cardRgb = window.SharedImageCard.create({
-      canvasId:    'preview-rgb',
-      fileInputId: 'file-rgb',
-      clearBtn:    document.querySelector('[data-clear-slot="rgb"]'),
-      expandBtn:   document.querySelector('[data-expand-slot="rgb"]'),
-      dropHintId:  'drop-hint-rgb',
-      onLoad: (bitmap, fileName) => {
-        state.rawRgb = bitmap; state.rawRgbLabel = fileName;
-        if (state._exampleLoadsExpected > 0) {
-          state._exampleLoadsExpected--;
+  function hasBothImages() {
+    return Boolean(cards.rgb?.hasImage() && cards.lwir?.hasImage());
+  }
+
+  /** Drops every result: they belong to images that are no longer the current ones. With both images in place a run
+   *  follows, and the page keeps its height until the new diagram is there. */
+  function clearPipelines() {
+    state.fusionInput = null;
+    state.pyOutputs = {};
+    state.pyPending = {};
+    state.pyFailed = {};
+    state.pipelineConnectionData = {};
+    state.pipelineImageData = {};
+    state.runError = false;
+    const runFollows = hasBothImages();
+    dom.pipelineContainer.style.minHeight = runFollows ? `${state.diagramHeight}px` : '';
+    ALL_METHODS.forEach((m) => {
+      state.pipelineResults[m] = null;
+      showPipelineNotice(m, runFollows ? 'statusRunning' : 'statusNeedBoth');
+    });
+    redrawAllConnections();
+    updateStatus();
+  }
+
+  function initImageCard(type) {
+    const image = state.images[type];
+
+    cards[type] = window.SharedImageCard.create({
+      canvasId: `preview-${type}`,
+      onLoad: (bitmap, fileName, origin) => {
+        image.raw = bitmap;
+        image.label = fileName;
+        state.loadError = null;
+        if (origin === 'url') {
+          state.loadingExample.delete(type);
         } else {
-          state.customRgbBitmap = bitmap;
-          state.customRgbLabel  = fileName;
-          state.activeExample = null;
-          syncExampleSelect();
+          image.custom = bitmap;
+          image.customLabel = fileName;
+          leaveExample();
+          window.FusionPy.ready().catch(() => {});   // it takes a while: it starts before the other image. A failure is told by the run
         }
-        updateCardEqualization('rgb');
+        updateCardEqualization(type);
         onImageChange();
       },
       onClear: () => {
-        state.rawRgb = null; state.rawRgbLabel = '';
-        if (state.isCustomMode) { state.customRgbBitmap = null; state.customRgbLabel = ''; }
-        state.activeExample = null; syncExampleSelect();
-        updateHistogramChart('rgb', null);
+        image.raw = null;
+        image.label = '';
+        if (state.isCustomMode) { image.custom = null; image.customLabel = ''; }
+        leaveExample();
+        updateHistogramChart(type, null);
         onImageChange();
       },
-      onExpand: (bmp) => openModal(bmp),
-    });
-
-    cardLwir = window.SharedImageCard.create({
-      canvasId:    'preview-lwir',
-      fileInputId: 'file-lwir',
-      clearBtn:    document.querySelector('[data-clear-slot="lwir"]'),
-      expandBtn:   document.querySelector('[data-expand-slot="lwir"]'),
-      dropHintId:  'drop-hint-lwir',
-      onLoad: (bitmap, fileName) => {
-        state.rawLwir = bitmap; state.rawLwirLabel = fileName;
-        if (state._exampleLoadsExpected > 0) {
-          state._exampleLoadsExpected--;
-        } else {
-          state.customLwirBitmap = bitmap;
-          state.customLwirLabel  = fileName;
-          state.activeExample = null;
-          syncExampleSelect();
-        }
-        updateCardEqualization('lwir');
-        onImageChange();
+      onExpand: () => openViewer(type),
+      onError: () => {
+        state.loadError = state.isCustomMode ? 'statusFileError' : 'statusLoadError';
+        updateStatus();
       },
-      onClear: () => {
-        state.rawLwir = null; state.rawLwirLabel = '';
-        if (state.isCustomMode) { state.customLwirBitmap = null; state.customLwirLabel = ''; }
-        state.activeExample = null; syncExampleSelect();
-        updateHistogramChart('lwir', null);
-        onImageChange();
-      },
-      onExpand: (bmp) => openModal(bmp),
-    });
-
-    // In example mode: intercept preview-wrap clicks to open expand modal.
-    [
-      { wrap: document.querySelector('#card-rgb .preview-wrap'),  getRaw: () => state.rawRgb,  type: 'rgb'  },
-      { wrap: document.querySelector('#card-lwir .preview-wrap'), getRaw: () => state.rawLwir, type: 'lwir' },
-    ].forEach(({ wrap, getRaw, type }) => {
-      if (!wrap) return;
-      wrap.addEventListener('click', (e) => {
-        if (state.isCustomMode) return;
-        if (e.target.closest('.preview-actions')) return;
-        const raw = getRaw();
-        if (!raw) return;
-        e.stopPropagation();
-        const eq = type === 'rgb' ? state.equalizeRgb : state.equalizeLwir;
-        openModal(eq ? equalizeToOffscreenCanvas(raw, type) : raw);
-      }, true);
     });
   }
 
   /* ════════════════════════════════════════════════════════════════
      EXAMPLE SELECTOR
   ════════════════════════════════════════════════════════════════ */
+
+  /** The images are no longer those of an example. */
+  function leaveExample() {
+    state.loadError = null;
+    state.activeExample = null;
+    state.loadingExample.clear();
+    applyMode(true);
+    syncExampleSelect();
+  }
 
   function syncExampleSelect() {
     if (!dom.selectExample) return;
@@ -585,12 +461,12 @@
     const ex = state.activeExample === null ? null : EXAMPLES[state.activeExample];
     const c = ex ? EXAMPLE_CREDITS[ex.credit] : null;
     if (!c) { el.hidden = true; el.innerHTML = ''; return; }
-    const t = (key, fallback) => (_i18nCopy && _i18nCopy[key]) || fallback;
+    const { t } = i18nApi;
     const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
-    let html = `<strong>${t('exampleCreditLabel', 'Example images')} (${c.name}):</strong> ${c.citation}`;
-    if (c.license) html += ` ${t('exampleLicenseLabel', 'License')}: ${link(c.license.url, c.license.name)}.`;
-    if (c.termsOfUse) html += ` ${t('exampleTermsLabel', 'Terms of use')}: ${link(c.termsOfUse, t('exampleTermsText', 'non-commercial use, dataset-specific terms'))}.`;
-    if (c.website) html += ` ${link(c.website, t('exampleWebsiteLink', 'Dataset website'))}.`;
+    let html = `<strong>${t('exampleCreditLabel')} (${c.name}):</strong> ${c.citation}`;
+    if (c.license) html += ` ${t('exampleLicenseLabel')}: ${link(c.license.url, c.license.name)}.`;
+    if (c.termsOfUse) html += ` ${t('exampleTermsLabel')}: ${link(c.termsOfUse, t('exampleTermsText'))}.`;
+    if (c.website) html += ` ${link(c.website, t('exampleWebsiteLink'))}.`;
     el.innerHTML = html;
     el.hidden = false;
   }
@@ -598,20 +474,29 @@
   function loadExample(idx) {
     const ex = EXAMPLES[idx];
     if (!ex) return;
-    setStatus(i18nApi.t('statusLoading'));
+    state.loadError = null;
     state.activeExample = idx;
-    syncExampleSelect();
+    state.loadingExample = new Set(['rgb', 'lwir']);
     applyMode(false);
+    syncExampleSelect();
+    updateStatus();
+    ['rgb', 'lwir'].forEach((type) => cards[type].loadUrl(ex[type]));
+  }
 
-    state._exampleLoadsExpected = 2;
-    cardRgb.loadUrl(ex.rgb, `${ex.label}_rgb`);
-    cardLwir.loadUrl(ex.lwir, `${ex.label}_lwir`);
-
-    setTimeout(() => {
-      if (!cardRgb.hasImage() || !cardLwir.hasImage()) {
-        setStatus(i18nApi.t('statusLoadError'));
+  /** The images that the user gave, or the empty cards to give them. */
+  function showCustomImages() {
+    leaveExample();
+    ['rgb', 'lwir'].forEach((type) => {
+      const image = state.images[type];
+      if (!image.custom) {
+        cards[type].clear();
+        return;
       }
-    }, 4000);
+      image.raw = image.custom;
+      image.label = image.customLabel;
+      updateCardEqualization(type);
+    });
+    onImageChange();
   }
 
   /* ════════════════════════════════════════════════════════════════
@@ -712,9 +597,7 @@
         }
 
         const canvasId = `ps-${method}-${card.id}`;
-        const cardEl = makePipeCard(card.cardClass, card, canvasId,
-          card.isOutput ? 'pipe-card-canvas--xl' : 'pipe-card-canvas--sm',
-          card.isOutput, method, card.imageData);
+        const cardEl = makePipeCard(card, canvasId, method);
         stageEl.appendChild(cardEl);
         cardEls[card.id] = cardEl;
       });
@@ -761,6 +644,16 @@
     }
     function avg(xs) { return xs.reduce((a, b) => a + b, 0) / xs.length; }
 
+    /** Moves a row sideways, as far as its boxes stay inside the diagram. */
+    const frame = dom.pipelinePanels[method].getBoundingClientRect();
+    function shiftRow(row, dx) {
+      const boxes = Array.from(row.children, (el) => el.getBoundingClientRect());
+      const minDx = frame.left - Math.min(...boxes.map((r) => r.left));
+      const maxDx = frame.right - Math.max(...boxes.map((r) => r.right));
+      const shift = Math.max(minDx, Math.min(maxDx, dx));
+      if (Math.abs(shift) > 0.5) row.style.transform = `translateX(${shift.toFixed(1)}px)`;
+    }
+
     // Reset all transforms (stages + op-node rows)
     Object.values(stageEls).forEach((el) => { el.style.transform = ''; });
     Object.values(opNodeEls).forEach((el) => {
@@ -803,11 +696,7 @@
       offsets[stage.key] = targetX - currentX;
     });
 
-    Object.entries(offsets).forEach(([key, dx]) => {
-      if (Math.abs(dx) > 0.5 && stageEls[key]) {
-        stageEls[key].style.transform = `translateX(${dx.toFixed(1)}px)`;
-      }
-    });
+    Object.entries(offsets).forEach(([key, dx]) => shiftRow(stageEls[key], dx));
 
     // ── Align op-node rows based on their upstream/downstream connections ──
     stages.forEach((stage) => {
@@ -846,10 +735,7 @@
       const opRect = opEl.getBoundingClientRect();
       if (!opRect.width) return;
       const currentX = opRect.left + opRect.width / 2;
-      const dx = targetX - currentX;
-      if (Math.abs(dx) > 0.5 && opEl.parentElement) {
-        opEl.parentElement.style.transform = `translateX(${dx.toFixed(1)}px)`;
-      }
+      shiftRow(opEl.parentElement, targetX - currentX);
     });
   }
 
@@ -873,6 +759,7 @@
     const PORT_STEP   = 13;  // per-port step when spreading a fan across a shared node
     const GUTTER      = 14;  // offset of a side lane from the cards it bypasses
     const LANE_STEP   = 12;  // spacing between parallel side lanes
+    const MIN_OVERLAP = 3;   // two lines on top of each other for longer than this count as an overlap (px)
 
     /* ── Adaptive vertical spacing ─────────────────────────────
        Count how many connections cross each inter-element gap.
@@ -920,7 +807,7 @@
       // that does NOT add a horizontal channel. Counting spans (the old way)
       // over-inflated tall diagrams whose long R/G/B lanes pass through every
       // corridor, leaving big empty vertical gaps between blocks.
-      data.connections.filter((c) => !c.bundle).forEach((conn) => {
+      data.connections.forEach((conn) => {
         const sc = childIndexOf(resolveEl0(conn.from));
         const tc = childIndexOf(resolveEl0(conn.to));
         if (sc < 0 || tc < 0) return;
@@ -1077,8 +964,7 @@
     /* ════════════════════════════════════════════════════════════
        PHASE 3 — Build edges & apply port spread
     ════════════════════════════════════════════════════════════ */
-    const bundleConns = data.connections.filter((c) => c.bundle);
-    const edges = data.connections.filter((c) => !c.bundle).map((conn) => {
+    const edges = data.connections.map((conn) => {
       const fromR = rr(resolveEl(conn.from));
       const toR   = rr(resolveEl(conn.to));
       if (!fromR || !toR) return null;
@@ -1296,8 +1182,6 @@
 
     const gutterEdges = [];
     edges.forEach((e) => {
-      e.arcJumps = [];
-
       // Straight vertical when aligned and the column is clear.
       if (Math.abs(e.x1 - e.x2) < 3 && clearVertical(e.x1, e.y1, e.y2)) {
         e.pts = [{ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }];
@@ -1396,10 +1280,8 @@
       // channel — so symmetric, non-touching runs line up at the SAME height and
       // the corridor stays compact; only runs that would actually overlap open a
       // new channel. Channel 0 hugs the op-node; segs are sorted by far-distance
-      // desc so the farthest-reaching run anchors channel 0. Any crossing between
-      // runs on different channels is resolved cleanly by arc-jumps at render
-      // time (the arc-jump dedupe bug that used to tangle these is fixed), so we
-      // no longer need one-channel-per-run to avoid weaving.
+      // desc so the farthest-reaching run anchors channel 0. Phase 6c undoes the
+      // avoidable crossings between runs on different channels.
       const HGAP = 8;        // min horizontal clearance to treat two runs as disjoint
       const channels = [];   // each: array of placed segs
       segs.forEach((s) => {
@@ -1497,6 +1379,10 @@
       }
     });
 
+    /** A run stays between both ends of its line. Beyond them the line would pass over its own cards, and would reach
+     *  the arrow from the wrong side. */
+    const isBetweenEnds = (e, y) => y > e.y1 + 2 && y < e.y2 - 2;
+
     /* ════════════════════════════════════════════════════════════
        PHASE 6 — Nudge any horizontal run still hitting an obstacle
     ════════════════════════════════════════════════════════════ */
@@ -1510,17 +1396,14 @@
         for (let d = 1; d < 80; d++) {
           let moved = false;
           for (const cand of [a.y - d, a.y + d]) {
-            if (!isBlockedAt(cand, xMin, xMax)) { a.y = b.y = cand; moved = true; break; }
+            if (isBetweenEnds(e, cand) && !isBlockedAt(cand, xMin, xMax)) { a.y = b.y = cand; moved = true; break; }
           }
           if (moved) break;
         }
       }
     });
 
-    // Dedupe each path's waypoints ONCE here so the arc-jump segment indices
-    // computed next match what ptsWithArcs renders. Previously ptsWithArcs
-    // re-deduped at render time, shifting indices so arcs attached to the wrong
-    // segment → tangled paths and diagonal closing segments in dense fan-ins.
+    // Drop repeated waypoints: the repair below works segment by segment.
     edges.forEach((e) => { if (e.pts) e.pts = dedupePts(e.pts); });
 
     /* ════════════════════════════════════════════════════════════
@@ -1564,13 +1447,13 @@
                 if (Math.abs(pi[a].y - pj[b].y) < 5) {
                   const ov = Math.min(Math.max(pi[a].x, pi[a + 1].x), Math.max(pj[b].x, pj[b + 1].x))
                            - Math.max(Math.min(pi[a].x, pi[a + 1].x), Math.min(pj[b].x, pj[b + 1].x));
-                  if (ov > 10) coinc++;
+                  if (ov > MIN_OVERLAP) coinc++;
                 }
               } else {                                      // both vertical → Y-extent overlap (X coincidence)
                 if (Math.abs(pi[a].x - pj[b].x) < 5) {
                   const ov = Math.min(Math.max(pi[a].y, pi[a + 1].y), Math.max(pj[b].y, pj[b + 1].y))
                            - Math.max(Math.min(pi[a].y, pi[a + 1].y), Math.min(pj[b].y, pj[b + 1].y));
-                  if (ov > 10) coinc++;
+                  if (ov > MIN_OVERLAP) coinc++;
                 }
               }
             }
@@ -1581,17 +1464,10 @@
       }
       return { coinc, crossSum, dbl, len, kink };
     }
-    // Priority order = the user's: (1) NO X/Y overlaps (always avoidable), (2) NO
-    // double-crosses (two lines crossing each other twice — always avoidable),
-    // (3) minimise normal crossings (some forced by genuine interleaves → clean arc-hops).
-    function routeCost() {
-      const s = routeStats();
-      // + tiny length term: among equal-crossing options, prefer the SHORTER /
-      // cleaner path — kills gratuitous kinks and wandering detours (e.g. a line
-      // entering an op-node from below, or an entry-port slid too far). Weight is
-      // small enough that it never overrides a crossing/overlap/double-cross.
-      return 1000 * s.coinc + 100 * s.dbl + 2 * s.kink + s.crossSum + 0.002 * s.len;
-    }
+    // Cost of a route, in order of priority: (1) NO X/Y overlaps (always avoidable), (2) NO double-crosses (two lines
+    // crossing each other twice, always avoidable), (3) few cramped corners and normal crossings (some are forced by
+    // genuine interleaves). A tiny length term prefers, among equal options, the shorter and cleaner path: it kills
+    // gratuitous kinks and wandering detours, and never overrides a crossing, an overlap or a double-cross.
     // Per-edge cost: edge e's OWN length+kinks plus its crossings/overlaps with the
     // OTHER edges. Shifting one of e's segments changes ONLY this (every other-other
     // pair is constant), so the repair evaluates a candidate in O(E·S²) instead of
@@ -1621,11 +1497,11 @@
             } else if (aH) {
               if (Math.abs(pe[a].y - po[b].y) < 5) {
                 const ov = Math.min(Math.max(pe[a].x, pe[a + 1].x), Math.max(po[b].x, po[b + 1].x)) - Math.max(Math.min(pe[a].x, pe[a + 1].x), Math.min(po[b].x, po[b + 1].x));
-                if (ov > 10) coinc++;
+                if (ov > MIN_OVERLAP) coinc++;
               }
             } else if (Math.abs(pe[a].x - po[b].x) < 5) {
               const ov = Math.min(Math.max(pe[a].y, pe[a + 1].y), Math.max(po[b].y, po[b + 1].y)) - Math.max(Math.min(pe[a].y, pe[a + 1].y), Math.min(po[b].y, po[b + 1].y));
-              if (ov > 10) coinc++;
+              if (ov > MIN_OVERLAP) coinc++;
             }
           }
         }
@@ -1657,7 +1533,7 @@
             let bestY = y0, bestC = edgeCost(e);
             for (const dy of OFFS) {
               const cy = y0 + dy;
-              if (isBlockedAt(cy, xMin, xMax)) continue;
+              if (!isBetweenEnds(e, cy) || isBlockedAt(cy, xMin, xMax)) continue;
               p[i].y = cy; p[i + 1].y = cy;
               const cc = edgeCost(e);
               if (cc < bestC - 1e-6) { bestC = cc; bestY = cy; }
@@ -1720,70 +1596,6 @@
       }
       edges.forEach((e) => { if (e.pts) e.pts = dedupePts(e.pts); }); // shifts may collinearise
     }
-    try { window.__rstats = routeStats(); } catch (_) {} // dev metric (overlaps/double-cross/crossings)
-
-    /* ════════════════════════════════════════════════════════════
-       PHASE 6b — Detect edge crossings & mark arc-jump points
-       For each pair of edges, find segment intersections.
-       On the edge with the higher Y horizontal segment (drawn
-       "on top"), insert a small semicircle arc at the crossing.
-    ════════════════════════════════════════════════════════════ */
-    const ARC_R = 6;  // arc-jump radius cap in px (semicircle; shrinks adaptively where crossings are tight)
-
-    /** Test if two axis-aligned segments intersect. Returns intersection point or null. */
-    function segIntersect(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
-      // Only handle orthogonal cases: one horizontal + one vertical
-      const aHoriz = Math.abs(ay1 - ay2) < 0.5;
-      const bHoriz = Math.abs(by1 - by2) < 0.5;
-      if (aHoriz === bHoriz) return null; // both horizontal or both vertical
-      // Make 'h' the horizontal segment, 'v' the vertical
-      let hx1, hx2, hy, vx, vy1, vy2;
-      if (aHoriz) {
-        hy = ay1; hx1 = Math.min(ax1, ax2); hx2 = Math.max(ax1, ax2);
-        vx = bx1; vy1 = Math.min(by1, by2); vy2 = Math.max(by1, by2);
-      } else {
-        hy = by1; hx1 = Math.min(bx1, bx2); hx2 = Math.max(bx1, bx2);
-        vx = ax1; vy1 = Math.min(ay1, ay2); vy2 = Math.max(ay1, ay2);
-      }
-      if (vx > hx1 + 1 && vx < hx2 - 1 && hy > vy1 + 1 && hy < vy2 - 1) {
-        return { x: vx, y: hy };
-      }
-      return null;
-    }
-
-    // For each edge, collect arc-jump points (on horizontal segments only)
-    edges.forEach((e) => { e.arcJumps = []; });
-
-    for (let i = 0; i < edges.length; i++) {
-      for (let j = i + 1; j < edges.length; j++) {
-        const ea = edges[i], eb = edges[j];
-        // Check all segment pairs between the two edges
-        for (let si = 0; si < ea.pts.length - 1; si++) {
-          for (let sj = 0; sj < eb.pts.length - 1; sj++) {
-            const ix = segIntersect(
-              ea.pts[si].x, ea.pts[si].y, ea.pts[si + 1].x, ea.pts[si + 1].y,
-              eb.pts[sj].x, eb.pts[sj].y, eb.pts[sj + 1].x, eb.pts[sj + 1].y,
-            );
-            if (!ix) continue;
-            // Add arc jump on the horizontal segment (the one being crossed over)
-            const aHoriz = Math.abs(ea.pts[si].y - ea.pts[si + 1].y) < 0.5;
-            if (aHoriz) {
-              ea.arcJumps.push({ x: ix.x, segIdx: si });
-            } else {
-              eb.arcJumps.push({ x: ix.x, segIdx: sj });
-            }
-          }
-        }
-      }
-    }
-
-    // Sort arc jumps along each edge's horizontal segments
-    edges.forEach((e) => {
-      e.arcJumps.sort((a, b) => {
-        if (a.segIdx !== b.segIdx) return a.segIdx - b.segIdx;
-        return a.x - b.x;
-      });
-    });
 
     /* ════════════════════════════════════════════════════════════
        PHASE 7 — SVG generation
@@ -1792,87 +1604,10 @@
     svg.setAttribute('class', 'pipeline-flow-svg');
     svg.setAttribute('aria-hidden', 'true');
 
-    /** Build an SVG path string from waypoints, inserting semicircle
-     *  arc-jumps on horizontal segments where this edge crosses another. */
-    function ptsWithArcs(pts, arcJumps) {
-      pts = dedupePts(pts);
-      if (!arcJumps || !arcJumps.length) return ptsToD(pts);
-
-      // Build sub-segments: split horizontal segments at arc-jump points
-      const expanded = [];
-      for (let i = 0; i < pts.length; i++) {
-        const jumpsHere = arcJumps.filter((j) => j.segIdx === i);
-        if (!jumpsHere.length || i >= pts.length - 1) {
-          expanded.push(pts[i]);
-          continue;
-        }
-        // This is the start of a horizontal segment with crossings
-        const p1 = pts[i], p2 = pts[i + 1];
-        const dir = p2.x > p1.x ? 1 : -1;
-        // Sort jumps in traversal order
-        jumpsHere.sort((a, b) => (a.x - b.x) * dir);
-
-        // Adaptive radius per crossing: each hop uses at most HALF the gap to its
-        // neighbouring crossings (and the full gap to the segment ends), capped at
-        // ARC_R. This keeps the apex centred on the crossing AND stops adjacent
-        // hops from overlapping — overlapping fixed-radius hops were what made the
-        // arcs look uneven, off-centre and randomly sized in dense fan-ins.
-        for (let k = 0; k < jumpsHere.length; k++) {
-          const x = jumpsHere[k].x;
-          const prevX = k > 0 ? jumpsHere[k - 1].x : p1.x;
-          const nextX = k < jumpsHere.length - 1 ? jumpsHere[k + 1].x : p2.x;
-          const r = Math.min(ARC_R,
-            Math.abs(x - prevX) / (k > 0 ? 2 : 1),
-            Math.abs(nextX - x) / (k < jumpsHere.length - 1 ? 2 : 1));
-          jumpsHere[k]._r = Math.max(2, r);
-        }
-        expanded.push(p1);
-        for (const j of jumpsHere) {
-          // Insert arc-jump marker: approach → arc → continue (radius j._r)
-          expanded.push({ x: j.x - dir * j._r, y: p1.y });
-          expanded.push({ x: j.x + dir * j._r, y: p1.y, _arcJump: true, _dir: dir, _r: j._r });
-        }
-        // Don't push p2 here — it will be pushed in the next iteration
-      }
-
-      // Now render the expanded points, inserting arcs at markers
-      if (expanded.length < 2) return ptsToD(pts);
-      let d = `M ${expanded[0].x} ${expanded[0].y}`;
-      for (let i = 1; i < expanded.length; i++) {
-        const c = expanded[i];
-        if (c._arcJump) {
-          // Clean ROUND semicircle hop, centred on the crossing (apex at the
-          // crossing x; approach/exit are symmetric at ±ARC_R around it).
-          const sweep = c._dir > 0 ? 0 : 1;  // bulge upward regardless of direction
-          const r = c._r || ARC_R;
-          d += ` A ${r} ${r} 0 0 ${sweep} ${c.x} ${c.y}`;
-        } else if (i < expanded.length - 1) {
-          const p = expanded[i - 1], n = expanded[i + 1];
-          const d1x = c.x - p.x, d1y = c.y - p.y;
-          const d2x = n.x - c.x, d2y = n.y - c.y;
-          const l1 = Math.hypot(d1x, d1y), l2 = Math.hypot(d2x, d2y);
-          if (l1 < 1 || l2 < 1) {
-            d += ` L ${c.x} ${c.y}`;
-          } else {
-            const cr = Math.min(CORNER_R, l1 * 0.45, l2 * 0.45);
-            d += ` L ${c.x - (d1x / l1) * cr} ${c.y - (d1y / l1) * cr}`
-              +  ` Q ${c.x} ${c.y} ${c.x + (d2x / l2) * cr} ${c.y + (d2y / l2) * cr}`;
-          }
-        } else {
-          d += ` L ${c.x} ${c.y}`;
-        }
-      }
-      return d;
-    }
-
-    // ── Regular edges ──
     edges.forEach((e) => {
-      const color = e.conn.color || 'var(--clr-border)';
+      const color = e.conn.color;
 
-      // Path — plain rounded-corner orthogonal polyline. Arc-jump "hops" over
-      // crossings were removed: with overlaps/double-crosses already eliminated the
-      // few genuine crossings read more cleanly as plain crossings than as little
-      // semicircle bumps (which never sat well and fought the corner radius).
+      // Path: orthogonal polyline with rounded corners. Lines that cross do so plainly.
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', ptsToD(e.pts));
       p.setAttribute('stroke', color);
@@ -1889,72 +1624,10 @@
         `${last.x} ${last.y} ${last.x - aw} ${last.y - ah} ${last.x + aw} ${last.y - ah}`);
       arr.setAttribute('fill', color);
       svg.appendChild(arr);
-
-      // Inline op-label badge (if any)
-      if (e.conn.opLabel) {
-        const mid = e.pts.length >= 4
-          ? { x: (e.pts[1].x + e.pts[2].x) / 2, y: e.pts[1].y }
-          : { x: (e.pts[0].x + e.pts[1].x) / 2, y: (e.pts[0].y + e.pts[1].y) / 2 };
-        const label = e.conn.opLabel;
-        const fs = 8, pH = 6, pV = 3;
-        const bw = label.length * (fs * 0.62) + pH * 2, bh = fs + pV * 2;
-        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        rect.setAttribute('x', mid.x - bw / 2);
-        rect.setAttribute('y', mid.y - bh / 2);
-        rect.setAttribute('width', bw);
-        rect.setAttribute('height', bh);
-        rect.setAttribute('rx', bh / 2);
-        rect.setAttribute('class', 'pipeline-op-badge-rect');
-        rect.setAttribute('stroke', color);
-        rect.setAttribute('stroke-width', '1');
-        svg.appendChild(rect);
-        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        text.setAttribute('x', mid.x);
-        text.setAttribute('y', mid.y);
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('dominant-baseline', 'middle');
-        text.setAttribute('font-size', fs);
-        text.setAttribute('font-family', 'ui-monospace, monospace');
-        text.setAttribute('font-weight', '700');
-        text.setAttribute('fill', color);
-        text.textContent = label;
-        svg.appendChild(text);
-      }
-    });
-
-    // ── Bundle connections ──
-    bundleConns.forEach((conn) => {
-      const fromR = rr(resolveEl(conn.from));
-      const toR   = rr(resolveEl(conn.to));
-      if (!fromR || !toR) return;
-      const colors = conn.bundle, n = colors.length;
-      const SP = 4, totalW = (n - 1) * SP;
-      const fY = (fromR.b + toR.t) / 2;
-      colors.forEach((color, i) => {
-        const off = -totalW / 2 + i * SP;
-        const pts = [
-          { x: fromR.cx + off, y: fromR.b },
-          { x: fromR.cx + off, y: fY },
-          { x: toR.cx + off,   y: fY },
-          { x: toR.cx + off,   y: toR.t },
-        ];
-        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        p.setAttribute('d', ptsToD(pts));
-        p.setAttribute('stroke', color);
-        p.setAttribute('stroke-width', '1.5');
-        p.setAttribute('fill', 'none');
-        p.setAttribute('stroke-linecap', 'round');
-        svg.appendChild(p);
-      });
-      const aw = 5, ah = 7;
-      const arr = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-      arr.setAttribute('points',
-        `${toR.cx} ${toR.t} ${toR.cx - aw} ${toR.t - ah} ${toR.cx + aw} ${toR.t - ah}`);
-      arr.setAttribute('fill', colors[Math.floor(n / 2)]);
-      svg.appendChild(arr);
     });
 
     wrapper.appendChild(svg);
+    state.diagramHeight = pipelineEl.offsetHeight;
   }
 
 
@@ -1965,10 +1638,8 @@
     return el;
   }
 
-  // stageLabel is a nested dict, so read it from the copy (t() only returns strings).
   function stageLabelFor(labelKey) {
-    const copy = _i18nCopy || i18nApi.getCopy(i18nApi.getLang());
-    return copy?.stageLabel?.[labelKey];
+    return copy().stageLabel[labelKey];
   }
 
   function makePipeOpNode(id, labelKey) {
@@ -1996,74 +1667,66 @@
   }
 
   function cardLabelFor(key, vars) {
-    const copy = _i18nCopy || i18nApi.getCopy(i18nApi.getLang());
-    let text = copy?.cardLabel?.[key] || key;
+    let text = copy().cardLabel[key] || key;
     Object.keys(vars || {}).forEach((token) => { text = text.replaceAll(`{${token}}`, vars[token]); });
     return text;
   }
 
-  function makePipeCard(cardClass, labelSpec, canvasId, sizeClass, isOutput, method, imageData) {
+  /** Name of a button that only has an icon. The page shell translates it with the marks. */
+  function labelButton(button, key) {
+    button.setAttribute('aria-label', i18nApi.t(key));
+    button.title = i18nApi.t(key);
+    button.dataset.i18nAriaLabel = key;
+    button.dataset.i18nTitle = key;
+  }
+
+  function makePipeCard(card, canvasId, method) {
     const wrapper = document.createElement('div');
-    wrapper.className = `pipe-card ${cardClass}`;
+    wrapper.className = `pipe-card ${card.cardClass}`;
+    wrapper.classList.toggle('pipe-card--result', Boolean(card.isOutput));
 
     const lbl = document.createElement('div');
     lbl.className = 'pipe-card-label';
-    setPipeCardLabel(lbl, labelSpec);
+    setPipeCardLabel(lbl, card);
     wrapper.appendChild(lbl);
 
     const wrap = document.createElement('div');
     wrap.className = 'pipe-card-wrap';
 
+    // Twice the size it is shown at, for screens with a high density of pixels.
     const canvas = document.createElement('canvas');
     canvas.id = canvasId;
-    canvas.className = `pipe-card-canvas ${sizeClass || ''}`;
-    const CANVAS_SIZES = {
-      'pipe-card-canvas--sm': [120, 68],
-      'pipe-card-canvas--lg': [220, 124],
-      'pipe-card-canvas--xl': [320, 180],
-    };
-    const [cw, ch] = CANVAS_SIZES[sizeClass] || [160, 90];
-    canvas.width  = cw;
-    canvas.height = ch;
+    canvas.className = 'pipe-card-canvas';
+    [canvas.width, canvas.height] = card.isOutput ? [640, 360] : [240, 135];
     wrap.appendChild(canvas);
 
     const expBtn = document.createElement('button');
-    expBtn.className = 'pipe-card-expand btn-chart-expand btn-preview-icon shared-icon-btn shared-icon-btn-sm shared-icon-btn-accent';
+    expBtn.className = 'pipe-card-expand btn-chart-expand shared-icon-btn shared-icon-btn-sm shared-icon-btn-accent';
     expBtn.type = 'button';
-    expBtn.setAttribute('aria-label', i18nApi.t('expand'));
-    expBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = document.getElementById(canvasId);
-      if (id) openModalFromCanvas(id);
-    });
+    labelButton(expBtn, 'expandImage');
     wrap.appendChild(expBtn);
 
-    wrap.style.cursor = 'zoom-in';
-    wrap.addEventListener('click', () => {
-      const id = document.getElementById(canvasId);
-      if (id) openModalFromCanvas(id);
-    });
+    // The button gives the keyboard a way in; with the mouse, the whole picture enlarges.
+    wrap.addEventListener('click', () => openViewer(canvasId));
 
     wrapper.appendChild(wrap);
 
-    if (imageData) {
-      drawImageDataToCanvas(canvas, imageData);
-      state.pipelineImageData[canvasId] = imageData;
+    if (card.imageData) {
+      drawImageDataToCanvas(canvas, card.imageData);
+      state.pipelineImageData[canvasId] = card.imageData;
     }
 
-    if (isOutput) {
+    if (card.isOutput) {
       // The output is the prominent result → a download icon sits directly on the
       // thumbnail (visible, not hover-only), replacing the old text button below.
       const dl = document.createElement('button');
       dl.className = 'pipe-card-download-vis shared-icon-btn shared-icon-btn-sm';
       dl.type = 'button';
-      dl.setAttribute('aria-label', i18nApi.t('download'));
-      dl.title = i18nApi.t('download');
+      labelButton(dl, 'download');
       dl.innerHTML = '<span class="icon-close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg></span>';
       dl.addEventListener('click', (e) => {
         e.stopPropagation();
-        const cv = document.getElementById(canvasId);
-        if (cv) downloadCanvas(cv, `fusion_${method}.png`);
+        downloadOutput(method);
       });
       wrap.appendChild(dl);
     }
@@ -2084,18 +1747,18 @@
   }
 
   /* ════════════════════════════════════════════════════════════════
-     PIPELINE EMPTY NOTICE
+     PIPELINE NOTICE
   ════════════════════════════════════════════════════════════════ */
 
-  function showPipelineEmptyNotice(method) {
-    const container = dom.pipelinePanels[method];
-    container.innerHTML = `
+  /** Text in the place of a diagram that cannot be drawn. */
+  function showPipelineNotice(method, key) {
+    dom.pipelinePanels[method].innerHTML = `
       <div class="pipeline-empty-notice">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <rect x="3" y="3" width="18" height="18" rx="2"/>
           <path d="M3 9h18M9 21V9"/>
         </svg>
-        <p data-i18n-status="needBoth">${i18nApi.t('statusNeedBoth')}</p>
+        <p data-i18n="${key}">${i18nApi.t(key)}</p>
       </div>`;
   }
 
@@ -2109,168 +1772,136 @@
    *  method's diagram is available. Cheap methods recompute fast; results are
    *  cached so revisiting a tab is instant. */
   function ensureMethodComputed(method) {
-    if (!state.fusionInput) return false;
     if (state.pipelineResults[method]) return true;
     const { rgbData, lwirData, w, h } = state.fusionInput;
     try {
       const result = COMPUTE_FN[method](rgbData, lwirData, w, h);
-      state.pipelineResults[method] = result;
       buildPipelineDiagram(method, result.stages, result.connections);
+      state.pipelineResults[method] = result;
       return true;
     } catch (err) {
       console.error('[fusion] Error computing method', method, err);
+      showPipelineNotice(method, 'statusFusionError');
       return false;
     }
   }
 
-  function runFusion() {
-    if (!cardRgb.hasImage() || !cardLwir.hasImage()) {
-      setStatus(i18nApi.t('statusNeedBoth'));
-      return;
-    }
-
-    if (state.generating) return;
+  /** Runs a task that blocks the page, once the browser has painted that the tool is computing. */
+  function runBusy(task) {
     state.generating = true;
     dom.btnGenerate.disabled = true;
-    setStatus(i18nApi.t('statusRunning'));
-
-    Promise.resolve().then(() => {
+    updateStatus();
+    setTimeout(() => {
       try {
-        const bmpRgb  = cardRgb.getBitmap();
-        const bmpLwir = cardLwir.getBitmap();
-        const { w, h, capped, fullW, fullH } = workingSize(bmpRgb, bmpLwir, state.maxWorkSide);
-        state.workCapped = capped ? { w, h, fullW, fullH } : null;
-
-        const rgbData  = bitmapToImageData(bmpRgb,  w, h);
-        const lwirData = bitmapToImageData(bmpLwir, w, h);
-
-        // Capture input for on-demand faithful (Python) output; invalidate caches.
-        // Diagrams are now computed lazily per method (only when its tab is shown)
-        // instead of all methods up front — this avoids computing 4-6 pipelines
-        // synchronously on the main thread and bounds retained memory to the
-        // methods actually viewed (see ensureMethodComputed / setActiveMethod).
-        state.fusionInput = { rgbData, lwirData, w, h };
-        state.pyOutputs = {};
-        state.pyPending = {};
-        ALL_METHODS.forEach((m) => {
-          state.pipelineResults[m] = null;
-          if (dom.pipelinePanels[m]) dom.pipelinePanels[m].innerHTML = '';
-        });
-
-        const methods = state.activeStrategy === 'repr'  ? METHODS_REPR
-                      : state.activeStrategy === 'alpha' ? METHODS_ALPHA
-                      : METHODS_STATIC;
-        const defaultMethod = state.activeStrategy === 'repr'  ? 'wavelet'
-                            : state.activeStrategy === 'alpha' ? 'sobel'
-                            : 'rgbt';
-        // Keep the current method if it belongs to this strategy, else default.
-        const activeMethod = methods.includes(state.activeMethod) ? state.activeMethod : defaultMethod;
-
-        ensureMethodComputed(activeMethod);
-        document.getElementById(`btn-method-${activeMethod}`)?.click();
-        state.activeMethod = activeMethod;
-
-        const activeResult = state.pipelineResults[activeMethod];
-        if (activeResult) {
-          const doneMsg = i18nApi.t('statusDone', {
-            method: state.activeMethod.toUpperCase(), w, h,
-          });
-          let msg = doneMsg;
-          if (state.workCapped) {
-            const full = `${fullW}×${fullH}`;
-            const capMsg = i18nApi.t('statusCapped', { full });
-            msg = `${doneMsg} · ${capMsg}`;
-          }
-          setStatus(msg, 'success');
-          dom.btnDownload.disabled = false;
-        }
-
-        // Replace the active method's output with the faithful Python result.
-        requestFaithfulOutput(state.activeMethod);
+        task();
       } catch (err) {
-        console.error('[fusion] Error computing pipeline:', err);
-        setStatus(i18nApi.t('statusFusionError'), 'error');
+        console.error('[fusion] Error preparing the images:', err);
+        state.runError = true;
       } finally {
         state.generating = false;
         dom.btnGenerate.disabled = false;
+        updateStatus();
       }
+      if (!state.fusionInput && !state.runError && hasBothImages()) runFusion();   // the images changed meanwhile
+    }, 20);
+  }
+
+  function runFusion() {
+    if (!hasBothImages()) {
+      status.show('statusNeedBoth');
+      return;
+    }
+    if (state.generating || state.loadingExample.size) return;   // a run follows when the example is whole
+    runBusy(() => {
+      clearPipelines();
+      if (hasBothImages() && !state.loadingExample.size) prepareFusion();
     });
+  }
+
+  /** Takes both images at the working size and shows the active method. The others are computed when their tab is
+   *  shown (see setActiveMethod), which bounds the time of a run and the memory to the methods that are looked at. */
+  function prepareFusion() {
+    const bmpRgb  = cards.rgb.getBitmap();
+    const bmpLwir = cards.lwir.getBitmap();
+    const { w, h, capped, fullW, fullH } = workingSize(bmpRgb, bmpLwir, state.maxWorkSide);
+    state.fusionInput = {
+      rgbData:  bitmapToImageData(bmpRgb,  w, h),
+      lwirData: bitmapToImageData(bmpLwir, w, h),
+      w, h,
+      full: capped ? `${fullW}×${fullH}` : null,
+      fused: fusedExample(),
+    };
+    showActiveDiagram();
   }
 
   /* ════════════════════════════════════════════════════════════════
      STRATEGY + TAB MANAGEMENT
   ════════════════════════════════════════════════════════════════ */
 
+  const methodTabs = {};   // strategy → controller of its tabs (SharedTabs)
+
   function setActiveStrategy(strategy) {
     state.activeStrategy = strategy;
-    const isRepr  = strategy === 'repr';
-    const isAlpha = strategy === 'alpha';
-
-    ALL_METHODS.forEach((m) => { dom.pipelinePanels[m]?.classList.add('hidden'); });
-
-    document.getElementById('method-tabs')     ?.classList.toggle('hidden',  isRepr || isAlpha);
-    document.getElementById('method-tabs-repr') ?.classList.toggle('hidden', !isRepr);
-    document.getElementById('method-tabs-alpha')?.classList.toggle('hidden', !isAlpha);
-    document.getElementById('strategy-hint')     ?.classList.toggle('hidden', isRepr || isAlpha);
-    document.getElementById('strategy-hint-repr') ?.classList.toggle('hidden', !isRepr);
-    document.getElementById('strategy-hint-alpha')?.classList.toggle('hidden', !isAlpha);
-    document.getElementById('strategy-methods-static')?.classList.toggle('hidden', isRepr || isAlpha);
-    document.getElementById('strategy-methods-repr')  ?.classList.toggle('hidden', !isRepr);
-    document.getElementById('strategy-methods-alpha') ?.classList.toggle('hidden', !isAlpha);
-
-    const methods = isRepr ? METHODS_REPR : isAlpha ? METHODS_ALPHA : METHODS_STATIC;
-    const hasResults = methods.some((m) => state.pipelineResults[m] !== null);
-    if (!hasResults && cardRgb?.hasImage() && cardLwir?.hasImage() && !state.generating) {
-      Promise.resolve().then(runFusion);
-    } else {
-      const defaultId = isRepr ? 'btn-method-wavelet' : isAlpha ? 'btn-method-sobel' : 'btn-method-rgbt';
-      document.getElementById(defaultId)?.click();
-    }
-    syncBottomTabs();
+    Object.entries(STRATEGIES).forEach(([key, { methods, tabsId, hintId, listId }]) => {
+      const isActive = key === strategy;
+      [tabsId, hintId, listId].forEach((id) => document.getElementById(id)?.classList.toggle('hidden', !isActive));
+      if (!isActive) methods.forEach((m) => dom.pipelinePanels[m].classList.add('hidden'));
+    });
+    methodTabs[strategy].selectByDataset('method', STRATEGIES[strategy].methods[0]);
   }
 
   function setActiveMethod(method) {
     state.activeMethod = method;
-    // Lazily compute this method's diagram the first time its tab is shown.
-    if (state.fusionInput && ensureMethodComputed(method)) {
-      // Switch the output to the faithful (Python) result on demand.
-      requestFaithfulOutput(method);
-    } else {
-      showPipelineEmptyNotice(method);
-    }
     syncBottomTabs();
     updateDiagramExplain(method);
-    requestAnimationFrame(redrawAllConnections);
+    if (state.generating) return;   // the run that is starting will show it
+    if (state.fusionInput && !state.pipelineResults[method]) {
+      showPipelineNotice(method, 'statusRunning');
+      dom.pipelineContainer.style.minHeight = `${state.diagramHeight}px`;   // the page keeps its height meanwhile
+      runBusy(showActiveDiagram);
+    } else {
+      showActiveDiagram();
+    }
   }
 
-  /** Contextual walkthrough shown below the active diagram: explains, stage by
-   *  stage, what the boxes and intermediate cards represent for `method`
-   *  (reuses the i18n methodWalk text; updated on tab switch + language change). */
+  /** Shows the diagram of the active method, computed the first time, and asks Python for its exact output. */
+  function showActiveDiagram() {
+    const method = state.activeMethod;
+    if (state.fusionInput && ensureMethodComputed(method)) requestFaithfulOutput(method);
+    dom.pipelineContainer.style.minHeight = '';
+    updateStatus();
+    requestAnimationFrame(redrawAllConnections);
+    releaseAnchor();
+  }
+
+  /** Text beside the active diagram that goes through it, stage by stage. It names the steps and the cards with the very
+   *  words that they show: {node:key} is the title of a step (its first part) and {card:key} that of a card. */
   function updateDiagramExplain(method) {
     const el = document.getElementById('diagram-explain');
-    if (!el) return;
-    const txt = _i18nCopy && _i18nCopy.methodWalk && _i18nCopy.methodWalk[method];
-    if (!txt) { el.classList.add('hidden'); el.innerHTML = ''; return; }
-    el.classList.remove('hidden');
-    el.innerHTML = '';
-    const h = document.createElement('strong');
-    h.className = 'diagram-explain-title';
-    h.textContent = (_i18nCopy && _i18nCopy.diagramWalkTitle) || 'How to read this diagram';
-    const p = document.createElement('p');
-    p.textContent = txt;
-    el.appendChild(h);
-    el.appendChild(p);
-    // '*' on an intermediate card / mosaic = preview contrast-enhanced for
-    // visibility. Explain it once, beside the diagram, for the methods that use it
-    // (wavelet/curvelet families + sobel/ssim/superpixel/fa) — it was previously
-    // only in code comments / Spanish-only baked captions.
-    const STAR_METHODS = new Set(['wavelet', 'waveletmax', 'curvelet', 'curveletmax',
-      'sobel', 'ssim', 'superpixel', 'fa']);
-    if (STAR_METHODS.has(method) && _i18nCopy && _i18nCopy.starLegend) {
+    const { methodWalk, diagramWalkTitle, starLegend } = copy();
+
+    const title = document.createElement('strong');
+    title.className = 'diagram-explain-title';
+    title.textContent = diagramWalkTitle;
+
+    const text = document.createElement('p');
+    methodWalk[method].split(/(\{(?:node|card):\w+\})/).forEach((part) => {
+      const [, kind, key] = part.match(/^\{(node|card):(\w+)\}$/) || [];
+      if (!kind) {
+        text.append(part);
+        return;
+      }
+      const name = document.createElement('strong');
+      name.textContent = kind === 'node' ? stageLabelFor(key).split('  ')[0] : cardLabelFor(key, { ch: '·' });
+      text.append(name);
+    });
+    el.replaceChildren(title, text);
+
+    if (STAR_METHODS.has(method)) {
       const legend = document.createElement('p');
       legend.className = 'diagram-explain-legend';
-      legend.textContent = _i18nCopy.starLegend;
-      el.appendChild(legend);
+      legend.textContent = starLegend;
+      el.append(legend);
     }
   }
 
@@ -2300,11 +1931,15 @@
       if (!src) return null;
       const clone = src.cloneNode(true);
       clone.id = newId;
+      // Only for the mouse: the keyboard and the screen readers use the tabs above.
       clone.removeAttribute('aria-label');
+      clone.removeAttribute('data-i18n-aria-label');
+      clone.setAttribute('aria-hidden', 'true');
       clone.classList.add('bottom-mirror', 'shared-tablist-joined', 'shared-tablist-fill');
       clone.querySelectorAll('.shared-tab').forEach((b) => {
         if (b.id) b.id = `${b.id}-bottom`;
         b.removeAttribute('aria-controls');   // not SharedTabs-managed; we delegate
+        b.removeAttribute('data-i18n');       // applyTranslations copies the text of the tab above
         b.setAttribute('tabindex', '-1');
         b.innerHTML = `<span class="mirror-label">${b.innerHTML}</span>`;
       });
@@ -2314,32 +1949,19 @@
     // Method tabs → bottom edge of the (inner) method box; strategy tabs →
     // bottom edge of the (outer) strategy box. This preserves the box hierarchy:
     // each row hangs from the very box it belongs to (inverted vs the top).
-    ['method-tabs', 'method-tabs-repr', 'method-tabs-alpha'].forEach((id) => {
-      const c = cloneBottom(id, `${id}-bottom`);
+    Object.values(STRATEGIES).forEach(({ tabsId }) => {
+      const c = cloneBottom(tabsId, `${tabsId}-bottom`);
       if (c) methodShell.appendChild(c);              // after the inner panel
     });
     const sTabs = cloneBottom('strategy-tabs', 'strategy-tabs-bottom');
     if (sTabs) strategyShell.appendChild(sTabs);       // after the outer panel
 
-    // Delegate clicks to the corresponding TOP button (reuses every handler),
-    // but keep the CLICKED bottom tab visually fixed: record its viewport
-    // position, switch, then scroll by the delta so the page grows/shrinks
-    // UPWARD instead of the tab jumping down. No jumps while comparing methods.
-    function anchoredSwitch(anchorEl, triggerFn) {
-      const before = anchorEl.getBoundingClientRect().top;
-      triggerFn();
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const dy = anchorEl.getBoundingClientRect().top - before;
-        if (Math.abs(dy) > 1) window.scrollBy(0, dy);
-      }));
-    }
-    document.querySelectorAll('.bottom-mirror .shared-tab[data-strategy]').forEach((b) => {
-      b.addEventListener('click', () => anchoredSwitch(b, () =>
-        document.getElementById(`btn-strategy-${b.dataset.strategy}`)?.click()));
-    });
-    document.querySelectorAll('.bottom-mirror .shared-tab[data-method]').forEach((b) => {
-      b.addEventListener('click', () => anchoredSwitch(b, () =>
-        document.getElementById(`btn-method-${b.dataset.method}`)?.click()));
+    // Delegate clicks to the corresponding TOP button (reuses every handler), and keep the pressed tab where it is.
+    document.querySelectorAll('.bottom-mirror .shared-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.anchor = { tab: b, top: b.getBoundingClientRect().top };
+        document.getElementById(b.id.replace(/-bottom$/, '')).click();
+      });
     });
 
     // Guard: reveal the bottom edges only once the top tabs scroll above the
@@ -2364,20 +1986,30 @@
     syncBottomTabs();
   }
 
+  /** After a switch from the bottom, scrolls so that the pressed tab is where it was: the page grows or shrinks
+   *  UPWARD instead of the tab jumping down. No jumps while comparing methods. */
+  function releaseAnchor() {
+    const { anchor } = state;
+    if (!anchor) return;
+    state.anchor = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const dy = anchor.tab.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(dy) > 1) window.scrollBy(0, dy);
+    }));
+  }
+
   /** Mirror the active strategy/method + visible method-tablist onto the
    *  cloned bottom bar. No-op until buildBottomTabs() has run. */
   function syncBottomTabs() {
     if (!document.querySelector('.bottom-mirror')) return;
-    const isRepr  = state.activeStrategy === 'repr';
-    const isAlpha = state.activeStrategy === 'alpha';
     document.querySelectorAll('.bottom-mirror .shared-tab[data-strategy]').forEach((b) => {
       const active = b.dataset.strategy === state.activeStrategy;
       b.classList.toggle('active', active);
       b.setAttribute('aria-selected', String(active));
     });
-    document.getElementById('method-tabs-bottom')      ?.classList.toggle('hidden', isRepr || isAlpha);
-    document.getElementById('method-tabs-repr-bottom') ?.classList.toggle('hidden', !isRepr);
-    document.getElementById('method-tabs-alpha-bottom')?.classList.toggle('hidden', !isAlpha);
+    Object.entries(STRATEGIES).forEach(([key, { tabsId }]) => {
+      document.getElementById(`${tabsId}-bottom`)?.classList.toggle('hidden', key !== state.activeStrategy);
+    });
     document.querySelectorAll('.bottom-mirror .shared-tab[data-method]').forEach((b) => {
       const active = b.dataset.method === state.activeMethod;
       b.classList.toggle('active', active);
@@ -2385,182 +2017,174 @@
     });
   }
 
-  /** Repaint a method's output canvas (and its cached full-res ImageData, which
-   *  feeds the modal, histogram and download) with a new ImageData. */
-  function applyFaithfulOutput(method, imageData) {
-    const cv = document.getElementById(`ps-${method}-out`);
-    if (cv) {
-      cv.width = imageData.width;
-      cv.height = imageData.height;
-      cv.getContext('2d').putImageData(imageData, 0, 0);
-      state.pipelineImageData[cv.id] = imageData;
-    }
-    clearPyFallback(method);   // the faithful Python result is now shown
-    // Refresh the output histogram if this is the active method.
-    if (state.activeMethod === method) refreshOutputHistogram(method);
+  /* ════════════════════════════════════════════════════════════════
+     OUTPUT OF THE PYTHON REFERENCE
+     The diagram is drawn at once with an approximation in JS. Python
+     then computes the exact output, which takes its place.
+  ════════════════════════════════════════════════════════════════ */
+
+  /** Puts the exact output in the card of the method, from which it is enlarged and downloaded. */
+  function showFaithfulOutput(method, imageData) {
+    const canvas = document.getElementById(`ps-${method}-out`);
+    if (!canvas) return;
+    canvas.width = imageData.width;
+    canvas.height = imageData.height;
+    canvas.getContext('2d').putImageData(imageData, 0, 0);
+    state.pipelineImageData[canvas.id] = imageData;
+    viewer.redraw();
   }
 
-  /** Flag that `method`'s displayed output is the JS approximation, NOT the
-   *  faithful Python result (Pyodide unavailable or errored). This is a fidelity
-   *  safeguard: the JS path is illustrative and may differ from the reference,
-   *  so we mark the output card and warn in the status instead of swapping
-   *  silently. Cleared by applyFaithfulOutput once the real result arrives. */
-  function markPyFallback(method, reason) {
-    if (!state.pyFailed) state.pyFailed = {};
-    state.pyFailed[method] = true;
+  /** The output card is marked while it shows the approximation because Python failed, and offers no download
+   *  while Python is still working. */
+  function updateOutputCard(method) {
     const card = document.getElementById(`ps-${method}-out`)?.closest('.pipe-card');
-    if (card) {
-      card.classList.add('pipe-card--py-fallback');
-      card.setAttribute('title', i18nApi.t('pyFellBack'));
-    }
-    if (state.activeMethod === method) {
-      console.warn('[fusion] showing JS approximation for', method, reason || '');
-      setStatus(i18nApi.t('pyFellBack'), 'warn');
-    }
+    if (!card) return;
+    const failed = Boolean(state.pyFailed[method]);
+    card.classList.toggle('pipe-card--py-fallback', failed);
+    card.title = failed ? i18nApi.t('pyFellBack') : '';
+    card.querySelector('.pipe-card-download-vis').disabled = Boolean(state.pyPending[method]);
   }
 
-  function clearPyFallback(method) {
-    if (state.pyFailed) delete state.pyFailed[method];
-    const card = document.getElementById(`ps-${method}-out`)?.closest('.pipe-card');
-    if (card) { card.classList.remove('pipe-card--py-fallback'); card.removeAttribute('title'); }
+  /** Start of the names of the results computed beforehand, if they are valid: an example as it comes, at their size. */
+  function fusedExample() {
+    const { rgb, lwir } = state.images;
+    if (state.activeExample === null || rgb.equalize || lwir.equalize || state.maxWorkSide !== FUSED_SIDE) return null;
+    return EXAMPLES[state.activeExample].fused;
   }
 
-  /** Compute the faithful fused output for `method` via Pyodide (cached), then
-   *  swap it into the diagram. On error/unavailability the JS output stays but
-   *  is flagged (markPyFallback) — never swapped silently. */
+  async function readFused(method, { fused, w, h }) {
+    const response = await fetch(`${fused}_${method}.webp${BUILD}`);
+    if (!response.ok) throw new Error(`${response.url}: ${response.status}`);
+    const bitmap = await createImageBitmap(await response.blob());
+    if (bitmap.width !== w || bitmap.height !== h) throw new Error(`${response.url}: not ${w}×${h}`);
+    return bitmapToImageData(bitmap, w, h);
+  }
+
+  /** Asks for the exact output of a method: the file of the example or, without a valid one, Python. */
   function requestFaithfulOutput(method) {
-    if (!state.fusionInput) return;
-    if (!window.FusionPy) { markPyFallback(method, 'Pyodide engine not loaded'); return; }
-    if (state.pyOutputs && state.pyOutputs[method]) {
-      applyFaithfulOutput(method, state.pyOutputs[method]);
-      return;
-    }
-    if (state.pyPending && state.pyPending[method]) return;  // already in flight
-    if (!state.pyPending) state.pyPending = {};
-    state.pyPending[method] = true;
+    if (state.pyOutputs[method] || state.pyPending[method]) return;
+    const input = state.fusionInput;
+    const isCurrent = () => state.fusionInput === input;   // not after a run with other images
 
-    const { rgbData, lwirData, w, h } = state.fusionInput;
-    const warming = !window.FusionPy.isReady();
-    if (warming) setStatus(i18nApi.t('statusPyWarming'));
-
-    window.FusionPy.computeOutput(method, rgbData, lwirData, w, h)
+    delete state.pyFailed[method];
+    const refreshStatus = () => { if (isCurrent() && state.activeMethod === method) updateStatus(); };
+    const compute = () => {
+      state.pyPending[method] = 'python';
+      window.FusionPy.ready().then(refreshStatus, () => {});   // from loading Python to computing
+      return window.FusionPy.computeOutput(method, input.rgbData, input.lwirData, input.w, input.h);
+    };
+    const read = () => {
+      state.pyPending[method] = 'file';
+      return readFused(method, input).catch((err) => {
+        if (!isCurrent()) return null;
+        console.warn('[fusion] No result computed beforehand, Python computes it:', err);
+        const output = compute();
+        refreshStatus();
+        return output;
+      });
+    };
+    (input.fused ? read() : compute())
       .then((imageData) => {
-        if (!state.pyOutputs) state.pyOutputs = {};
+        if (!isCurrent()) return;
         state.pyOutputs[method] = imageData;
-        applyFaithfulOutput(method, imageData);
-        if (warming && state.activeMethod === method) {
-          setStatus(i18nApi.t('statusDone', {
-            method: method.toUpperCase(),
-            w: imageData.width, h: imageData.height,
-          }), 'success');
-        }
+        showFaithfulOutput(method, imageData);
       })
       .catch((err) => {
         console.error('[fusion] Python output failed for', method, err);
-        markPyFallback(method, err);
+        if (isCurrent()) state.pyFailed[method] = true;
       })
       .finally(() => {
-        if (state.pyPending) delete state.pyPending[method];
+        if (!isCurrent()) return;
+        delete state.pyPending[method];
+        updateOutputCard(method);
+        if (state.activeMethod === method) updateStatus();
       });
   }
 
-  /** Hook for refreshing the fused-output histogram after a faithful swap.
-   *  No-op if the tool has no dedicated output histogram. */
-  function refreshOutputHistogram(method) {
-    if (typeof renderOutputHistogram === 'function') {
-      try { renderOutputHistogram(method); } catch (e) { /* ignore */ }
-    }
-  }
-
   /* ════════════════════════════════════════════════════════════════
-     MODAL
+     WINDOWS AND DOWNLOADS
+     ui-core.js adds focus, Escape and the click beside the picture.
   ════════════════════════════════════════════════════════════════ */
 
-  function openModal(bitmapOrCanvas) {
-    const modal  = dom.modalOverlay;
-    const canvas = dom.modalCanvas;
-    const ctx    = canvas.getContext('2d');
-    canvas.width  = bitmapOrCanvas.width;
-    canvas.height = bitmapOrCanvas.height;
-    ctx.drawImage(bitmapOrCanvas, 0, 0);
-    state.modalSrcId = null;   // openModalFromCanvas sets the real id afterwards
-    modal.classList.remove('hidden');
-    modal.setAttribute('aria-hidden', 'false');
-    dom.btnCloseModal.focus();
+  /** Picture of a card at its own size, which is larger than its preview. */
+  function fullSizeCanvas(canvasId) {
+    const imageData = state.pipelineImageData[canvasId];
+    if (!imageData) return document.getElementById(canvasId);
+    const canvas = document.createElement('canvas');
+    canvas.width = imageData.width;
+    canvas.height = imageData.height;
+    canvas.getContext('2d').putImageData(imageData, 0, 0);
+    return canvas;
   }
 
-  function openModalFromCanvas(srcCanvas) {
-    if (!srcCanvas || srcCanvas.width === 0) return;
-    const imageData = state.pipelineImageData[srcCanvas.id];
-    if (imageData) {
-      const oc = new OffscreenCanvas(imageData.width, imageData.height);
-      oc.getContext('2d').putImageData(imageData, 0, 0);
-      openModal(oc);
-    } else {
-      openModal(srcCanvas);
-    }
-    state.modalSrcId = srcCanvas.id;   // for the modal download's filename
+  const viewer = window.SharedLightbox.create('viewer');
+  let viewerFile = '';   // name to save the picture on view with
+
+  /** Every picture that can be enlarged, in the order of the page: the two images, and the cards of the active diagram. */
+  function pictures() {
+    const images = ['rgb', 'lwir'].filter((type) => cards[type].hasImage()).map((type) => ({
+      id: type,
+      caption: document.getElementById(`src-${type}-title`).textContent,
+      get: cards[type].getBitmap,
+      fileName: `fusion_${type}.png`,
+    }));
+    const stages = [...dom.pipelinePanels[state.activeMethod].querySelectorAll('.pipe-card-canvas')].map(({ id }) => ({
+      id,
+      caption: document.getElementById(id).closest('.pipe-card').querySelector('.pipe-card-label').textContent,
+      get: () => fullSizeCanvas(id),
+      fileName: `fusion_${id.replace(/^ps-/, '').replace(/-/g, '_')}.png`,
+    }));
+    return [...images, ...stages];
   }
 
-  /** Download the image currently shown in the expand modal (full-res). */
-  function downloadModalImage() {
-    if (!dom.modalCanvas || !dom.modalCanvas.width) return;
-    const id = state.modalSrcId;
-    const name = id
-      ? `fusion_${id.replace(/^ps-/, '').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '')}.png`
-      : 'image.png';
-    downloadCanvas(dom.modalCanvas, name);
+  function openViewer(id) {
+    const list = pictures();
+    viewer.open(list.map(({ caption, get, fileName }) => ({
+      caption,
+      draw: (canvas) => {
+        const picture = get();
+        canvas.width = picture.width;
+        canvas.height = picture.height;
+        canvas.getContext('2d').drawImage(picture, 0, 0);
+        viewerFile = fileName;
+      },
+    })), list.findIndex((picture) => picture.id === id));
   }
 
-  function closeModal() {
-    dom.modalOverlay.classList.add('hidden');
-    dom.modalOverlay.setAttribute('aria-hidden', 'true');
-  }
-
-  function closeHistModal() {
-    clearHistModalChart();
-    dom.histModalOverlay.classList.add('hidden');
-    dom.histModalOverlay.setAttribute('aria-hidden', 'true');
-  }
-
-  /* ════════════════════════════════════════════════════════════════
-     DOWNLOAD
-  ════════════════════════════════════════════════════════════════ */
-
-  function downloadCanvas(canvas, filename) {
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = filename || 'fusion.png';
-    a.click();
-  }
-
-  function downloadActiveOutput() {
-    const result = state.pipelineResults[state.activeMethod];
-    if (!result) return;
-    const canvas = document.getElementById(`ps-${state.activeMethod}-out`);
-    if (canvas) {
-      downloadCanvas(canvas, `fusion_${state.activeMethod}.png`);
-    }
+  function downloadOutput(method) {
+    downloadCanvas(fullSizeCanvas(`ps-${method}-out`), `fusion_${method}.png`);
   }
 
   /* ════════════════════════════════════════════════════════════════
      STATUS
   ════════════════════════════════════════════════════════════════ */
 
-  function setStatus(msg, type) {
-    if (!dom.status) return;
-    dom.status.textContent = msg;
-    dom.status.classList.remove('status--error', 'status--success', 'status--warn');
-    if (type === 'error')   dom.status.classList.add('status--error');
-    if (type === 'success') dom.status.classList.add('status--success');
-    if (type === 'warn')    dom.status.classList.add('status--warn');
+  function methodName(method) {
+    return document.getElementById(`btn-method-${method}`)?.textContent.trim() || method;
   }
 
+  const status = window.SharedSimStatus.create('status', (key, vars) => {
+    const text = i18nApi.t(key, vars?.method ? { ...vars, method: methodName(vars.method) } : vars);
+    return vars?.full ? `${text} · ${i18nApi.t('statusCapped', { full: vars.full })}` : text;
+  });
+
+  /** Says what the active method shows, and offers its download once it is final. */
   function updateStatus() {
-    if (!cardRgb.hasImage() || !cardLwir.hasImage()) {
-      setStatus(i18nApi.t('statusReady'));
-      dom.btnDownload.disabled = true;
-    }
+    const { activeMethod: method, fusionInput: input } = state;
+    const result = state.pipelineResults[method];
+    const pending = state.pyPending[method];
+    dom.btnDownload.disabled = !result || Boolean(pending);
+    updateOutputCard(method);
+
+    if (state.loadError) status.show(state.loadError, null, { type: 'error' });
+    else if (state.loadingExample.size) status.show('statusLoading', null, { busy: 'background' });
+    else if (!hasBothImages()) status.show('statusReady');
+    else if (state.generating) status.show('statusRunning', null, { busy: true });
+    else if (state.runError || (input && !result)) status.show('statusFusionError', null, { type: 'error' });
+    else if (pending === 'file') status.show('statusResultLoading', null, { busy: 'background' });
+    else if (pending) status.show(window.FusionPy.isReady() ? 'statusPyRunning' : 'statusPyWarming', null, { busy: 'background' });
+    else if (state.pyFailed[method]) status.show('pyFellBack', null, { type: 'warn' });
+    else if (input) status.show('statusDone', { method, w: input.w, h: input.h, full: input.full }, { type: 'ok' });
   }
 
   /* ════════════════════════════════════════════════════════════════
@@ -2570,145 +2194,44 @@
   /** Render a bullet list of each strategy's methods (name + description) under
    *  its intro hint, REUSING the i18n methodDesc strings (same text as the tab
    *  tooltips). Re-run on language change; lists track their hint's visibility. */
-  function populateStrategyMethodLists(t) {
-    const groups = [
-      { listId: 'strategy-methods-static', hintId: 'strategy-hint',       methods: METHODS_STATIC },
-      { listId: 'strategy-methods-repr',   hintId: 'strategy-hint-repr',  methods: METHODS_REPR },
-      { listId: 'strategy-methods-alpha',  hintId: 'strategy-hint-alpha', methods: METHODS_ALPHA },
-    ];
-    groups.forEach(({ listId, hintId, methods }) => {
+  function populateStrategyMethodLists(methodDesc) {
+    Object.values(STRATEGIES).forEach(({ methods, hintId, listId }) => {
       const hint = document.getElementById(hintId);
-      if (!hint) return;
       let ul = document.getElementById(listId);
       if (!ul) {
         ul = document.createElement('ul');
         ul.id = listId;
-        ul.className = 'strategy-methods-list hint';
+        ul.className = 'strategy-methods-list shared-text-body';
         hint.insertAdjacentElement('afterend', ul);
       }
       ul.classList.toggle('hidden', hint.classList.contains('hidden'));
-      ul.innerHTML = '';
-      methods.forEach((m) => {
-        const desc = t.methodDesc && t.methodDesc[m];
-        if (!desc) return;
+      ul.replaceChildren(...methods.map((m) => {
+        const [name, ...text] = methodDesc[m].split('—');     // "Name — explanation"
         const li = document.createElement('li');
-        const dash = desc.indexOf('—');     // methodDesc is "Name — explanation"
-        if (dash > 0) {
-          const strong = document.createElement('strong');
-          strong.textContent = desc.slice(0, dash).trim();
-          li.appendChild(strong);
-          li.appendChild(document.createTextNode(' — ' + desc.slice(dash + 1).trim()));
-        } else {
-          li.textContent = desc;
-        }
-        ul.appendChild(li);
-      });
+        const strong = document.createElement('strong');
+        strong.textContent = name.trim();
+        li.append(strong, ` — ${text.join('—').trim()}`);
+        return li;
+      }));
     });
   }
 
-  function applyTranslations(lang) {
-    state.lang = lang;
-    const t = i18nApi.getCopy(lang);
-    _i18nCopy = t;
-    if (!t) return;
-
-    const set = (id, key) => {
-      const el = document.getElementById(id);
-      if (el && t[key]) el.textContent = t[key];
-    };
-
-    if (t.pageTitle) document.title = t.pageTitle;
-    set('subtitle',          'subtitle');
-    set('intro-title',       'introTitle');
-    set('intro-text',        'introText');
-    set('cfg-title',         'cfgTitle');
-    set('lbl-examples',      'example');
-    set('lbl-resolution',    'resolution');
-    const _resOpts = { '512': 'resLight', '768': 'resBalanced', '1024': 'resHigh', '0': 'resFull' };
-    Object.keys(_resOpts).forEach((val) => {
-      const opt = document.querySelector(`#select-resolution option[value="${val}"]`);
-      if (opt && t[_resOpts[val]]) opt.textContent = t[_resOpts[val]];
-    });
-    set('badge-rgb',         'badgeVisible');
-    set('badge-lwir',        'badgeThermal');
-    set('src-rgb-title',     'srcRgbTitle');
-    set('src-lwir-title',    'srcLwirTitle');
-    set('drop-hint-rgb',     'dropHint');
-    set('drop-hint-lwir',    'dropHint');
-    set('btn-generate',      'runFusion');
-    set('btn-download-active','downloadOutput');
-    set('strategy-hint',           'strategyHint');
-    set('strategy-hint-repr',      'strategyReprHint');
-    set('strategy-hint-alpha',     'strategyAlphaHint');
-    set('btn-strategy-static-early', 'strategyStaticEarlyLabel');
-    set('btn-strategy-repr',       'strategyReprLabel');
-    set('btn-strategy-alpha',      'strategyAlphaLabel');
-    set('lbl-equalize-rgb',        'equalize');
-    set('lbl-equalize-lwir',       'equalize');
-    set('lbl-hist-log',            'logScale');
-
-    ALL_METHODS.forEach((m) => {
-      const btn = document.getElementById(`btn-method-${m}`);
-      if (btn && t.methodDesc?.[m]) btn.title = t.methodDesc[m];
-    });
-
-    populateStrategyMethodLists(t);
+  /** The texts that the page shell cannot translate by itself, because they depend on the state of the tool. */
+  function applyTranslations() {
+    const { methodDesc } = copy();
+    ALL_METHODS.forEach((m) => { document.getElementById(`btn-method-${m}`).title = methodDesc[m]; });
+    populateStrategyMethodLists(methodDesc);
     updateDiagramExplain(state.activeMethod);
-
-    document.querySelectorAll('[data-i18n-stage]').forEach((el) => {
-      const key = el.dataset.i18nStage;
-      if (t.stageLabel?.[key]) el.textContent = t.stageLabel[key];
-    });
+    document.querySelectorAll('[data-i18n-stage]').forEach((el) => { el.textContent = stageLabelFor(el.dataset.i18nStage); });
     document.querySelectorAll('[data-i18n-card]').forEach((el) => {
       const vars = el.dataset.i18nCardVars ? JSON.parse(el.dataset.i18nCardVars) : null;
       el.textContent = cardLabelFor(el.dataset.i18nCard, vars);
     });
-    const kaistOpt = document.querySelector('#select-example option[value="0"]');
-    if (kaistOpt && t.exampleKaistDay) kaistOpt.textContent = t.exampleKaistDay;
     updateExampleCredit();
-    // The enlarged histogram (if open) keeps its labels until re-created: update them.
-    const histModal = state.histCharts.modal;
-    if (histModal) {
-      const labels = histModal.data.datasets.length === 1 ? histChannelLabels('lwir') : histChannelLabels('rgb');
-      histModal.data.datasets.forEach((ds, i) => { ds.label = labels[i]; });
-      if (histModal.options.scales?.x?.title) histModal.options.scales.x.title.text = i18nApi.t('histIntensity');
-      if (histModal.options.scales?.y?.title) histModal.options.scales.y.title.text = i18nApi.t('histCount');
-      histModal.update('none');
-    }
-
-    const customOpt = document.querySelector('#select-example option[value="custom"]');
-    if (customOpt && t.custom) customOpt.textContent = t.custom;
-
-    set('hist-rgb-title',      'histRgbTitle');
-    set('hist-lwir-title',     'histLwirTitle');
-    set('btn-expand-hist-rgb', 'expand');
-    set('btn-expand-hist-lwir','expand');
-    const setLabels = (el, ariaLabel, title) => {
-      if (!el) return;
-      if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
-      if (title) el.setAttribute('title', title);
-    };
-    // Image-card actions come from the theme widget with English defaults.
-    document.querySelectorAll('.preview-actions .btn-preview-expand').forEach((btn) => setLabels(btn, t.expandImage, t.expand));
-    document.querySelectorAll('.preview-actions [data-clear-slot]').forEach((btn) => setLabels(btn, t.clearImage, t.clear));
-    document.querySelectorAll('.pipe-card-download-vis, #btn-download-image-modal').forEach((btn) => setLabels(btn, t.download, t.download));
-    setLabels(document.getElementById('strategy-tabs'), t.ariaFusionStrategy);
-    ['method-tabs', 'method-tabs-repr', 'method-tabs-alpha'].forEach((id) => setLabels(document.getElementById(id), t.ariaFusionMethod));
-    // Bottom mirror tabs are clones of the top ones: copy the translated labels.
+    // The tabs at the bottom are copies of the ones at the top.
     document.querySelectorAll('.bottom-mirror .shared-tab').forEach((b) => {
-      const top = b.id && document.getElementById(b.id.replace(/-bottom$/, ''));
-      const label = b.querySelector('.mirror-label');
-      if (top && label) label.innerHTML = top.innerHTML;
+      b.querySelector('.mirror-label').innerHTML = document.getElementById(b.id.replace(/-bottom$/, '')).innerHTML;
     });
-
-    set('image-modal-title', 'preview');
-    if (t.close) {
-      ['btn-close-image-modal', 'btn-close-hist-modal'].forEach((id) => {
-        const btn = document.getElementById(id);
-        if (btn) { btn.setAttribute('aria-label', t.close); btn.setAttribute('title', t.close); }
-      });
-    }
-
     updateStatus();
   }
 
@@ -2717,53 +2240,20 @@
   ════════════════════════════════════════════════════════════════ */
 
   function init() {
-    initImageCards();
+    initImageCard('rgb');
+    initImageCard('lwir');
 
-    ALL_METHODS.forEach((m) => showPipelineEmptyNotice(m));
+    ALL_METHODS.forEach((m) => showPipelineNotice(m, 'statusNeedBoth'));
 
-    // Method tabs – SharedTabs handles button state + panel visibility via aria-controls
-    window.SharedTabs.bind(document.getElementById('method-tabs'), {
-      onSelect: (tabEl) => setActiveMethod(tabEl.dataset.method),
-    });
-    window.SharedTabs.bind(document.getElementById('method-tabs-repr'), {
-      onSelect: (tabEl) => setActiveMethod(tabEl.dataset.method),
-    });
-    window.SharedTabs.bind(document.getElementById('method-tabs-alpha'), {
-      onSelect: (tabEl) => setActiveMethod(tabEl.dataset.method),
-    });
-
-    // Strategy tabs – manual binding (panels are not separate DOM elements)
-    document.querySelectorAll('#strategy-tabs .shared-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#strategy-tabs .shared-tab').forEach((b) => {
-          const active = b === btn;
-          b.classList.toggle('active', active);
-          b.setAttribute('aria-selected', String(active));
-        });
-        setActiveStrategy(btn.dataset.strategy);
+    // The method tabs show and hide the panel in their aria-controls. The strategy tabs have no panel of their own.
+    Object.entries(STRATEGIES).forEach(([key, { tabsId }]) => {
+      methodTabs[key] = window.SharedTabs.bind(document.getElementById(tabsId), {
+        onSelect: (tab) => setActiveMethod(tab.dataset.method),
       });
     });
-
-    // Contextual diagram walkthrough: a panel BESIDE the diagram (right column,
-    // under the LWIR histogram, sticky) that explains, stage by stage, what the
-    // active method's boxes/cards mean. Sits in the empty space alongside the
-    // tall pipeline instead of buried below it.
-    const fdw = document.querySelector('.fusion-diagram-wrapper');
-    if (fdw && !document.getElementById('diagram-explain')) {
-      const ex = document.createElement('div');
-      ex.id = 'diagram-explain';
-      ex.className = 'diagram-explain hidden';
-      const histLwir = document.getElementById('hist-lwir-card');
-      if (histLwir && histLwir.parentNode === fdw) {
-        const aside = document.createElement('div');
-        aside.className = 'diagram-aside';
-        fdw.insertBefore(aside, histLwir);
-        aside.appendChild(histLwir);   // histogram stays on top of the column
-        aside.appendChild(ex);         // explanation below it, beside the pipeline
-      } else {
-        fdw.insertAdjacentElement('afterend', ex);   // fallback: below the diagram
-      }
-    }
+    window.SharedTabs.bind(document.getElementById('strategy-tabs'), {
+      onSelect: (tab) => setActiveStrategy(tab.dataset.strategy),
+    });
 
     // Bottom tab bar: clone of the strategy+method tabs, pinned to the viewport
     // bottom while a tall pipeline is scrolled (shown only when the top tabs are
@@ -2771,34 +2261,9 @@
     buildBottomTabs();
 
     // Example selector (combobox)
-    dom.selectExample?.addEventListener('change', () => {
-      const val = dom.selectExample.value;
-      if (val === 'custom') {
-        applyMode(true);
-        state.activeExample = null;
-        updateExampleCredit();
-        if (state.customRgbBitmap) {
-          cardRgb.setImage(state.customRgbBitmap, state.customRgbLabel);
-          state.rawRgb = state.customRgbBitmap;
-          state.rawRgbLabel = state.customRgbLabel;
-          updateCardEqualization('rgb');
-        } else {
-          state.rawRgb = null; state.rawRgbLabel = '';
-          cardRgb.clear();
-        }
-        if (state.customLwirBitmap) {
-          cardLwir.setImage(state.customLwirBitmap, state.customLwirLabel);
-          state.rawLwir = state.customLwirBitmap;
-          state.rawLwirLabel = state.customLwirLabel;
-          updateCardEqualization('lwir');
-        } else {
-          state.rawLwir = null; state.rawLwirLabel = '';
-          cardLwir.clear();
-        }
-        if (state.customRgbBitmap || state.customLwirBitmap) onImageChange();
-      } else {
-        loadExample(Number(val));
-      }
+    dom.selectExample.addEventListener('change', () => {
+      if (dom.selectExample.value === 'custom') showCustomImages();
+      else loadExample(Number(dom.selectExample.value));
     });
 
     // Resolution cap: friendly default (512) bounds Pyodide/WASM + JS-compute memory;
@@ -2806,7 +2271,7 @@
     dom.selectResolution?.addEventListener('change', () => {
       const v = parseInt(dom.selectResolution.value, 10);
       state.maxWorkSide = Number.isFinite(v) ? v : 0;
-      if (state.fusionInput && !state.generating) dom.btnGenerate?.click();
+      if (state.fusionInput) runFusion();
     });
 
     // Per-image equalization toggles
@@ -2814,73 +2279,34 @@
     dom.chkEqualizeLwir?.addEventListener('change', () => setEqualization('lwir', dom.chkEqualizeLwir.checked));
 
     // Histogram expand buttons
-    dom.btnExpandHistRgb?.addEventListener('click',  () => openHistogramModal('rgb'));
-    dom.btnExpandHistLwir?.addEventListener('click', () => openHistogramModal('lwir'));
+    dom.btnExpandHistRgb.addEventListener('click',  () => openHistogram('rgb'));
+    dom.btnExpandHistLwir.addEventListener('click', () => openHistogram('lwir'));
+    redrawHistograms();   // no image yet: nothing to enlarge
 
     // Histogram log/linear scale toggle (shared by thumbnails + modal)
-    if (dom.histLogScale) dom.histLogScale.checked = state.histLog;  // reflect default
-    dom.histLogScale?.addEventListener('change', function () {
-      state.histLog = this.checked;
-      const disp = (type) => {
-        const raw = type === 'rgb' ? state.rawRgb : state.rawLwir;
-        if (!raw) return null;
-        const eq = type === 'rgb' ? state.equalizeRgb : state.equalizeLwir;
-        return eq ? equalizeToOffscreenCanvas(raw, type) : raw;
-      };
-      updateHistogramChart('rgb', disp('rgb'));
-      updateHistogramChart('lwir', disp('lwir'));
-      if (state.histModalType && dom.histModalOverlay && !dom.histModalOverlay.classList.contains('hidden')) {
-        openHistogramModal(state.histModalType);
-      }
+    dom.histLogScale.checked = state.histLog;  // reflect default
+    dom.histLogScale.addEventListener('change', () => {
+      state.histLog = dom.histLogScale.checked;
+      redrawHistograms();
     });
 
     // Inline histogram thumbnails are hand-drawn on demand (updateHistogramChart);
     // here we just wire click-to-expand.
     [['rgb', dom.histRgb], ['lwir', dom.histLwir]].forEach(([t, cv]) => {
-      if (!cv) return;
-      cv.style.cursor = 'zoom-in';
-      cv.addEventListener('click', () => openHistogramModal(t));
+      cv.addEventListener('click', () => openHistogram(t));
     });
 
     // Generate / Download buttons
-    dom.btnGenerate?.addEventListener('click', runFusion);
-    dom.btnDownload?.addEventListener('click', downloadActiveOutput);
+    dom.btnGenerate.addEventListener('click', runFusion);
+    dom.btnDownload.addEventListener('click', () => downloadOutput(state.activeMethod));
 
-    // Image modal close
-    dom.btnCloseModal?.addEventListener('click', closeModal);
-    dom.btnDownloadModal?.addEventListener('click', downloadModalImage);
-    dom.modalOverlay?.addEventListener('click', (e) => {
-      // Close on a click anywhere that is NOT the image itself or a control
-      // button — so the dialog padding (the large non-image area inside the
-      // lightbox stage) closes too, not only the dark overlay outside the box.
-      if (e.target.closest('#image-modal-canvas') || e.target.closest('.image-modal-controls')) return;
-      closeModal();
-    });
+    document.getElementById('btn-download-viewer').addEventListener('click', () => downloadCanvas(viewer.media, viewerFile));
 
-    // Histogram modal close
-    dom.btnCloseHistModal?.addEventListener('click', closeHistModal);
-    dom.histModalOverlay?.addEventListener('click', (e) => {
-      if (e.target === dom.histModalOverlay) closeHistModal();
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeModal(); closeHistModal(); }
-    });
-
-    // Integrate with page-shell-core (handles theme toggle, lang switcher,
-    // and removes the `i18n-pending` class so the page becomes visible).
     window.SharedToolPageShell.initToolPage({
+      toolId: 'multispectral-fusion-tool',
       i18nApi,
-      onApplyLanguage: (_copy, lang) => {
-        // Keep the i18n API in sync so elements built later (pipeline cards) use this language.
-        if (typeof i18nApi.setLang === 'function') i18nApi.setLang(lang);
-        applyTranslations(lang);
-      },
-      relatedWork: {
-        toolId:    'multispectral-fusion-tool',
-        sourceUrl: window.FUSION_RELATED_WORK_URL || '/assets/shared/related-work.json',
-        publicationsSourceUrl: window.PUBLICATIONS_SOURCE_URL || 'https://enheragu.github.io/publications-data.json',
-      },
+      onApplyLanguage: applyTranslations,
+      onApplyTheme: redrawHistograms,   // their colours are read when they are drawn
     });
 
     setActiveMethod('rgbt');
@@ -2894,17 +2320,6 @@
 
     // Preload LLVIP example by default
     loadExample(1);
-
-    // Warm up the Python (Pyodide) fusion engine in the background while the
-    // user reads, so the first faithful output is ready quickly. Deferred to
-    // idle time to avoid competing with initial page render.
-    if (window.FusionPy) {
-      const warm = () => window.FusionPy.ready().catch((e) => {
-        console.warn('[fusion] Pyodide preload failed (will retry on demand):', e);
-      });
-      if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 3000 });
-      else setTimeout(warm, 1200);
-    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

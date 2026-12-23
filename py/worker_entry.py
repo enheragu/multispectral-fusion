@@ -1,6 +1,6 @@
-# _worker_entry.py — Pyodide entry point for multispectral fusion.
+# worker_entry.py — Pyodide entry point for multispectral fusion.
 # Runs the *real* reference Dataset.fusion_methods code (vendored under py/).
-# Defines fuse(payload) which the JS runtime calls via _dispatch.
+# Defines fuse(payload) which js/app-pyfusion.js calls.
 #
 # Boundary: the web sends canvas ImageData (RGBA, row-major). OpenCV uses BGR.
 #   visible RGBA -> BGR ndarray (drop alpha, swap R/B)

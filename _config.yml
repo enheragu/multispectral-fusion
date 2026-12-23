@@ -7,29 +7,13 @@ plugins:
 
 remote_theme: enheragu/tool-pages-theme
 
-shared_assets_base: /multispectral-fusion/assets/shared
+google_analytics: G-WCN9W8THEH
 
-defaults:
-  - scope:
-      path: ""
-      type: pages
-    values:
-      lang: en
-      compact_mode: true
-      project: fusion
-      tool_name: Multispectral Fusion
-      analytics_measurement_id: G-WCN9W8THEH
-      footer_related_contextual: true
-      with_tabs: true
-      with_image_card: true
-      with_lightbox_stage: true
-      with_chart_interactions: true
-      with_tools_nav: true
+about_path: /about/
 
 # Funding block (tool-pages-theme, widgets/widget_funding.html): full on the About page, one line in the footer.
 # Same projects as the funding strip of the README (latex_docs/999_herramientas/franja_financiacion).
 funding:
-  about_path: /about/
   developed_at: [i3e_umh, arvc]
   text_en: "The methods shown in this tool come from research carried out within the projects TED2021-130901B-I00, funded by MICIU/AEI/10.13039/501100011033 and by the European Union NextGenerationEU/PRTR, PID2023-149575OB-I00, funded by MICIU/AEI/10.13039/501100011033 and by FEDER, UE, and CIPROM/2024/8, funded by Generalitat Valenciana, Conselleria de Educación, Cultura, Universidades y Empleo (program PROMETEO 2025)."
   text_es: "Los métodos de esta herramienta proceden de la investigación realizada en los proyectos TED2021-130901B-I00, financiado por MICIU/AEI/10.13039/501100011033 y por la Unión Europea NextGenerationEU/PRTR, PID2023-149575OB-I00, financiado por MICIU/AEI/10.13039/501100011033 y por FEDER, UE, y CIPROM/2024/8, financiado por la Generalitat Valenciana, Conselleria de Educación, Cultura, Universidades y Empleo (programa PROMETEO 2025)."

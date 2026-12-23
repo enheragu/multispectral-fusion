@@ -1,0 +1,39 @@
+name: Tool bug report
+description: Report a problem in one of the web tools
+labels:
+  - bug
+body:
+  - type: input
+    id: page_url
+    attributes:
+      label: Page
+      description: Address of the page with the problem
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce it
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 146 on Ubuntu 24.04
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Screenshots, console errors, or a sample of the data

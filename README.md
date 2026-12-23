@@ -8,7 +8,8 @@ It lets you:
 - explore three fusion strategies: static early fusion, early reprojection, and adaptive α-fusion,
 - compare 13 fusion methods (RGBT, HSVT, VTHS, VT, wavelet avg/max, curvelet avg/max, PCA, FA, Sobel-weighted, SSIM, superpixel),
 - follow the step-by-step pipeline diagram of each method,
-- get faithful outputs computed with the original Python reference, run in the browser via [Pyodide](https://pyodide.org/),
+- get the exact output of the original Python code, run in the browser with [Pyodide](https://pyodide.org/) (the examples come
+  already computed),
 - inspect per-channel histograms and download the fused result,
 - choose the working resolution to keep memory in check on any machine.
 
@@ -58,8 +59,8 @@ Elche (I3E), Universidad Miguel Hernández.
 ## License
 
 The code in this repository is released under the [MIT License](LICENSE). The exceptions are the sample images in
-`media/`, which keep the terms of their datasets, and the institutional and funding logos of the About page and of
-`media/funding.png`, which belong to their owners:
+`media/` and their fusions in `media/fused/`, which keep the terms of their datasets, and the institutional and funding
+logos of the About page and of `media/funding.png`, which belong to their owners:
 
 - `KAIST_*`: KAIST Multispectral Pedestrian Dataset, by S. Hwang et al.,
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), non-commercial use only.

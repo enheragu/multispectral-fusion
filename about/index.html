@@ -1,39 +1,31 @@
 ---
 layout: tool_document
-compact_mode: true
-lang_mode: path
-redirect_path: /multispectral-fusion/about
-meta_title: About — Multispectral Fusion
-meta_description: Multispectral Fusion is part of a PhD thesis on multispectral fusion for detection on mobile robots, developed within the ARVC research group at UMH.
-og_title: About — Multispectral Fusion
-og_image_alt: Multispectral Fusion — visible (RGB) + LWIR thermal fusion preview
-icon_href: /multispectral-fusion/assets/favicon.svg
-header_title: Multispectral Fusion
-header_subtitle: Visible + LWIR multispectral image fusion
-footer_credits:
-  - role: author
-umh_url: "https://www.umh.es/"
-i3e_url: "https://i3e.umh.es/"
-arvc_url: "https://arvc.umh.es/"
 with_about_page: true
-funding_footer: false
-custom_js:
-  - js/i18n.js
+meta_title: About — Multispectral Fusion
+meta_title_es: Acerca de — Multispectral Fusion
+meta_description: Multispectral Fusion is part of a PhD thesis on multispectral fusion for detection on mobile robots, developed within the ARVC research group at UMH.
+og_image_alt: Multispectral Fusion — visible (RGB) + LWIR thermal fusion preview
+header_subtitle: Visible + LWIR multispectral image fusion
+header_subtitle_es: Fusión multiespectral visible e infrarrojo LWIR
 ---
 <div class="content-shell">
-  <script>window.AboutPageConfig = { toolTitle: {{ page.meta_title | jsonify }}, i18nGlobal: 'AboutMultiespectralFusionI18n', subtitleKey: 'headerSubtitle' };</script>
-  <main class="about-main">
+  <div class="about-main">
 
     {% capture about_body %}
-      <div id="about-body-text">
+      <div class="about-text" data-only-lang="en">
         <p>This tool is part of a PhD thesis in robotics, computer vision, and artificial intelligence at the <strong>Universidad Miguel Hernández de Elche (UMH)</strong>, Spain. The thesis focuses on multispectral fusion techniques for detection tasks on mobile robots.</p>
-        <p>This website demonstrates <strong>static early fusion</strong> methods, which combine visible (RGB) and long-wave infrared (LWIR) thermal images pixel to pixel, before any feature extraction. For each method, the demo shows the steps the method follows to make use of the complementary information of the two spectra.</p>
-        <p>Developed within the <strong>ARVC</strong> (Automation, Robotics and Computer Vision) research group, part of the <strong><a href="{{ page.i3e_url }}" target="_blank" rel="noopener noreferrer">I3E</a></strong> research institute at UMH.</p>
+        <p>This website demonstrates <strong>early fusion</strong> methods, which combine visible (RGB) and long-wave infrared (LWIR) thermal images pixel to pixel, before any feature extraction. For each method, the demo shows the steps the method follows to make use of the complementary information of the two spectra.</p>
+        <p>Developed within the <strong>ARVC</strong> (Automation, Robotics and Computer Vision) research group, part of the <strong><a href="https://i3e.umh.es/" target="_blank" rel="noopener noreferrer">I3E</a></strong> research institute at UMH.</p>
+      </div>
+      <div class="about-text" data-only-lang="es" lang="es" hidden>
+        <p>Esta herramienta forma parte de una tesis doctoral en robótica, visión por computador e inteligencia artificial en la <strong>Universidad Miguel Hernández de Elche (UMH)</strong>, España. La tesis se centra en técnicas de fusión multiespectral para tareas de detección a bordo de robots móviles.</p>
+        <p>Esta web muestra métodos de <strong>fusión temprana</strong> que combinan imágenes visibles (RGB) e infrarrojas de onda larga (LWIR) píxel a píxel, antes de cualquier extracción de características. Para cada método, la demo muestra los pasos que sigue para aprovechar la información complementaria de ambos espectros.</p>
+        <p>Desarrollado en el grupo de investigación <strong>ARVC</strong> (Automatización, Robótica y Visión por Computador), parte del instituto de investigación <strong><a href="https://i3e.umh.es/" target="_blank" rel="noopener noreferrer">I3E</a></strong> de la UMH.</p>
       </div>
     {% endcapture %}
     {% include widgets/widget_content_box.html
       title="About"
-      title_id="about-section-title"
+      title_es="Acerca de"
       title_tone="accent"
       panel_class="intro-panel"
       body=about_body
@@ -41,5 +33,5 @@ custom_js:
 
     {% include widgets/widget_funding.html variant='full' %}
 
-  </main>
+  </div>
 </div>

@@ -1,16 +1,16 @@
 // js/app-pyfusion.js — faithful fusion via the real Python reference in Pyodide.
-// Uses the shared PyodideRuntime (tool-pages-theme/assets/js/core/pyodide-runtime.js).
+// Uses the shared PyodideRuntime (tool-pages-theme/assets/shared/pyodide-runtime.js).
 // Runs the actual Dataset.fusion_methods code (vendored under py/) so outputs match
 // the original pipeline (skimage SSIM/SLIC, sklearn PCA/FA, pywt, curvelets, cv2).
 //
 // Exposes window.FusionPy:
 //   ready()    -> Promise (resolves when Pyodide + packages + code are loaded)
-//   isReady()  -> bool
+//   isReady()  -> bool, true once all of that is loaded
 //   computeOutput(method, rgbData, lwirData, w, h) -> Promise<ImageData>
 (function () {
   'use strict';
 
-  var PKG_BASE = 'py/';                 // relative to the page URL (jekyll serves it)
+  var PKG_BASE = 'py/';                 // relative to the page
   var FUSION_FILES = [
     'fusion_methods/normalization.py',
     'fusion_methods/static_image_compression.py',
@@ -44,26 +44,14 @@
   var _runtime = null;
   var _ready = null;
 
-  function _resolveBase() {
-    // resolve PKG_BASE against the document URL so fetch works under /multiespectral_fusion_web/
-    return new URL(PKG_BASE, document.baseURI).href;
-  }
-
-  function _fetchText(url) {
-    return fetch(url, { cache: 'force-cache' }).then(function (r) {
-      if (!r.ok) throw new Error('fetch ' + url + ' -> ' + r.status);
-      return r.text();
-    });
-  }
-
   function _buildRuntime() {
-    if (_runtime) return _runtime;
-    var base = _resolveBase();
+    if (_runtime) return _runtime.ready();
+    var read = window.PyodideRuntime.read;
 
     // Fetch the entry module + vendored fusion files, assemble the Pyodide FS map.
     var ready = Promise.all([
-      _fetchText(base + 'worker_entry.py'),
-      Promise.all(FUSION_FILES.map(function (f) { return _fetchText(base + f); })),
+      read(PKG_BASE + 'worker_entry.py'),
+      Promise.all(FUSION_FILES.map(function (f) { return read(PKG_BASE + f); })),
     ]).then(function (res) {
       var entry = res[0];
       var texts = res[1];
@@ -74,17 +62,10 @@
         'Dataset/fusion_methods/__init__.py': '',
       };
       FUSION_FILES.forEach(function (rel, i) {
-        // normalization/static/... live under Dataset/fusion_methods/;
-        // th_equalization.py lives directly under Dataset/.
-        var dest = rel.indexOf('fusion_methods/') === 0
-          ? 'Dataset/' + rel
-          : 'Dataset/' + rel;
-        files[dest] = texts[i];
+        files['Dataset/' + rel] = texts[i];
       });
 
       _runtime = window.PyodideRuntime.create({
-        id: 'multispectral-fusion',
-        version: '0.27.0',
         packages: ['numpy', 'scipy', 'scikit-image', 'scikit-learn', 'pywavelets'],
         // opencv is needed by every method (the fusion modules `import cv2` at
         // load time), so it must be present before pythonCode runs. curvelets is
@@ -93,7 +74,6 @@
         install: ['opencv-python'],
         files: files,
         pythonCode: entry,
-        prewarm: false,   // we call ready() explicitly below
       });
       return _runtime.ready();
     });
@@ -102,12 +82,15 @@
   }
 
   function ready() {
-    if (!_ready) _ready = _buildRuntime();
+    if (!_ready) {
+      _ready = _buildRuntime();
+      _ready.catch(function () { _ready = null; });   // so that the next image or method tries again
+    }
     return _ready;
   }
 
   function isReady() {
-    return !!_runtime && !!_ready;
+    return !!_runtime && _runtime.isReady();
   }
 
   // Methods that need the (optional) curvelets package. Installed on first use so
