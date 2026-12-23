@@ -20,6 +20,7 @@ maintenance updates, including text and style polish that does not change behavi
 - UI: the tool uses the same pieces of the shared theme as the others (image cards, picture viewer, chart windows), so it looks and behaves alike, also with the keyboard and in the dark theme.
 - UI: thermal data is drawn in the red of the shared palette, as in the papers, and the R channel moves to orange so the two stay apart.
 - UI: the labels of the diagrams can be read in the light theme.
+- UI: the icon and the preview images have the same colors as the page.
 - Bugfix: the published page loaded none of its styles or scripts after the repository was renamed to `multispectral-fusion`. Its addresses follow the new name.
 - Bugfix: the quick preview of PCA and Factor Analysis showed red and blue swapped until the exact result arrived.
 - Bugfix: the page said that the result was ready while Python was still computing the exact one. It now calls it a preview, and offers the download when the exact result arrives.
